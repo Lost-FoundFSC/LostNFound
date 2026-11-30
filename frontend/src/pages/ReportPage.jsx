@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { INITIAL_REPORT, REPORT_CATEGORIES, REPORT_FIELDS } from '../data/reportFields'
 import './ReportPage.css'
 import { MAX_PHOTOS, PHOTO_TYPES, checkPhotos, contactRequired, validateReport } from '../utils/reportValidation'
+import API_BASE_URL from '../config/api';
 
 const CAMPUS_LOCATIONS = ['Campus Center', 'Greenley Library', 'Whitman Hall', 'Hale Hall', 'Lupton Hall', 'Nold Hall', 'Other / Unsure']
-const API_URL = 'http://localhost:8000/api/reports/'
+
+const API_URL = `${API_BASE_URL}/api/reports/`;
 
 function Field({ label, children, help, required, error, errorId, helpId }) {
   return <label className={`report-field ${error ? 'report-field--invalid' : ''}`}>
