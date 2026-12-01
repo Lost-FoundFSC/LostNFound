@@ -94,6 +94,9 @@ jobs:
       - name: Check Django configuration
         run: python manage.py check
 
+      - name: Collect Django static files
+        run: python manage.py collectstatic --noinput
+
       - name: Run Django automated tests
         run: python manage.py test
   eval:
