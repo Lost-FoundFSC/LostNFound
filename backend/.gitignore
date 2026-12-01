@@ -20,3 +20,6 @@ media/
 
 # macOS files
 .DS_Store
+
+# Django-generated production static files
+staticfiles/

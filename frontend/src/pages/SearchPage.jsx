@@ -1,8 +1,9 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import './SearchPage.css'
+import API_BASE_URL from '../config/api';
 
-const API_URL = 'http://localhost:8000/api/reports/search/'
+const API_URL = `${API_BASE_URL}/api/reports/search/`;
 
 export default function SearchPage() {
   const [reports, setReports] = useState([])

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import './PossibleMatchesPage.css'
+import API_BASE_URL from '../config/api';
 
-const API_URL = 'http://localhost:8000/api/reports/'
+const API_URL = `${API_BASE_URL}/api/reports/`;
 const prettyDate = date => date
   ? new Date(`${date}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
   : 'Not specified'

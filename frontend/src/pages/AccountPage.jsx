@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { DEMO_ACCOUNT, DEMO_REPORTS, REPORT_STAGES } from '../data/accountDemoData'
 import './AccountPage.css'
+import API_BASE_URL from '../config/api';
 
 
 const ACTIVE_STATUSES = new Set(['reported', 'possible_match', 'under_verification', 'ready_for_pickup'])
@@ -38,7 +39,7 @@ function ReportCard({report, onChange, readOnly = false}) {
       setMatchLoading(true)
 
       try {
-        const response = await fetch('http://localhost:8000/api/match/', {
+        const response = await fetch(`${API_BASE_URL}/api/match/`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ form_id: report.formId }),
