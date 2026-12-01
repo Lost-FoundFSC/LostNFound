@@ -75,6 +75,7 @@ jobs:
         working-directory: backend
     env:
       DJANGO_SECRET_KEY: ci-only-secret-key-not-for-production
+      DJANGO_DEBUG: "True"
 
     steps:
       - name: Checkout repository
