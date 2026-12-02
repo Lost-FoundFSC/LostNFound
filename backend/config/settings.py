@@ -116,9 +116,15 @@ WSGI_APPLICATION = 'config.wsgi.application'
 
 import dj_database_url
 
+# Use persistent storage on Render, or the local backend directory
+# when developing on macOS or Windows.
+SQLITE_DB_PATH = Path(
+    os.environ.get("SQLITE_DB_PATH", BASE_DIR / "db.sqlite3")
+)
+
 DATABASES = {
     "default": dj_database_url.config(
-        default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
+        default=f"sqlite:///{SQLITE_DB_PATH.as_posix()}",
         conn_max_age=600,
         conn_health_checks=True,
     )
@@ -172,9 +178,11 @@ STORAGES = {
     },
 }
 
-# Uploaded report photos. They are NOT served at a public URL; Campus
-# Security views them through /api/reports/<type>/<id>/images/<image_id>/.
-MEDIA_ROOT = BASE_DIR / 'media'
+# Local development: backend/media/
+# Render hosting: /var/data/media/
+MEDIA_ROOT = Path(
+    os.environ.get("DJANGO_MEDIA_ROOT", BASE_DIR / "media")
+)
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
