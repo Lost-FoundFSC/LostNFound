@@ -9,12 +9,16 @@ Pulls the candidates straight from Matthew's FoundReport table.
 import json
 
 from django.http import JsonResponse
+from django.conf import settings
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from reports.models import FoundReport, LostReport
 
 from .services import find_matches
+
+from .fallback import fallback_match
+from .services import PROMPT_VERSION, MIN_SCORE_TO_SHOW
 
 # Only these fields go to Claude. Keep it small: cost and latency matter.
 REPORT_FIELDS = (
@@ -56,6 +60,28 @@ def match_view(request):
     candidates = candidates[:15]  # MAX_CANDIDATES in services.py
 
     found_data = [_as_dict(r) for r in candidates]
-    result = find_matches(lost_data, found_data)
+
+    if settings.PUBLIC_DEMO_MODE:
+        # Public demo uses the local scorer without paid Claude requests.
+        if found_data:
+            matches = fallback_match(lost_data, found_data)
+            matches = [
+                match for match in matches
+                if match["score"] >= MIN_SCORE_TO_SHOW
+            ]
+            matches.sort(key=lambda match: match["score"], reverse=True)
+            source = "fallback"
+        else:
+            matches = []
+            source = "none"
+
+        result = {
+            "source": source,
+            "prompt_version": PROMPT_VERSION,
+            "matches": matches,
+        }
+    else:
+        result = find_matches(lost_data, found_data)
+
     result["lost_form_id"] = lost.form_id
     return JsonResponse(result)

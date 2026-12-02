@@ -26,6 +26,12 @@ SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
 # Production uses DEBUG=False through an environment variable.
 DEBUG = os.environ.get("DJANGO_DEBUG", "False").lower() == "true"
 
+# Enable restricted demonstration behavior on the hosted website.
+# Local development remains unaffected.
+PUBLIC_DEMO_MODE = (
+    os.environ.get("PUBLIC_DEMO_MODE", "False").lower() == "true"
+)
+
 # Comma-separated list of permitted hostnames.
 ALLOWED_HOSTS = [
     host.strip()
