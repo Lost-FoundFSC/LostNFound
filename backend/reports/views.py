@@ -6,6 +6,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
+from django.conf import settings
 
 from .archive import (
     MatchError, change_status, find_report, match_reports, reports_for_email,
@@ -39,6 +40,17 @@ def submit_report(request):
     Accepts JSON, or multipart/form-data with up to 5 photos under `images`.
     Returns the new form ID (L#... or F#...).
     """
+        # Public demo is read-only until account security is complete.
+    if settings.PUBLIC_DEMO_MODE:
+        return Response(
+            {
+                "detail": (
+                    "Report submissions are temporarily disabled "
+                    "on the public demonstration website."
+                )
+            },
+            status=status.HTTP_403_FORBIDDEN,
+        )
     report_type = request.data.get('reportType')
     serializer_class = SERIALIZERS.get(report_type)
     if serializer_class is None:

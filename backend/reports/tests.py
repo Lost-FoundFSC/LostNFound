@@ -152,6 +152,31 @@ class FormIdTests(TestCase):
 
 class SubmitReportTests(TempMediaMixin, APITestCase):
     url = reverse('report-submit')
+    @override_settings(PUBLIC_DEMO_MODE=True)
+    def test_public_demo_blocks_report_submissions(self):
+        response = self.client.post(
+            self.url,
+            payload(),
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertIn('temporarily disabled', response.data['detail'])
+        self.assertEqual(LostReport.objects.count(), 0)
+        self.assertEqual(FoundReport.objects.count(), 0)
+
+    @override_settings(PUBLIC_DEMO_MODE=False)
+    def test_normal_mode_allows_report_submissions(self):
+        response = self.client.post(
+            self.url,
+            payload(),
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(LostReport.objects.count(), 1)
+
+
 
     def test_lost_report_gets_L_form_id(self):
         response = self.client.post(self.url, payload(), format='json')

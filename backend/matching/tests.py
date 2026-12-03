@@ -8,6 +8,10 @@ import unittest
 from unittest.mock import patch
 
 from .services import find_matches
+from django.test import TestCase, override_settings
+from django.urls import reverse
+
+from reports.models import LostReport, FoundReport
 
 LOST = {
     "form_id": "L#384834901", "category": "Accessories",
@@ -90,6 +94,48 @@ class FallbackTests(unittest.TestCase):
         find_matches(LOST, many)
         self.assertEqual(len(mock_call.call_args[0][1]), 15)
 
+class PublicDemoMatchingTests(TestCase):
+    @override_settings(PUBLIC_DEMO_MODE=True)
+    @patch("matching.services._call_claude")
+    def test_demo_uses_fallback_without_claude(self, mock_claude):
+        # Create fictional reports in Django's test database.
+        lost_data = dict(LOST)
+        found_data = dict(FOUND[0])
+
+        lost_data.pop("form_id")
+        found_data.pop("form_id")
+
+        # Django's DecimalField requires a number or None.
+        found_data["estimated_value"] = None
+        found_data["incident_time"] = None
+
+        lost = LostReport.objects.create(**lost_data)
+        found = FoundReport.objects.create(**found_data)
+
+        response = self.client.post(
+            reverse("match"),
+            data={"form_id": lost.form_id},
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        result = response.json()
+
+        self.assertEqual(result["source"], "fallback")
+        self.assertEqual(result["lost_form_id"], lost.form_id)
+        self.assertIn("prompt_version", result)
+        self.assertTrue(result["matches"])
+
+        self.assertEqual(
+            result["matches"][0]["form_id"],
+            found.form_id,
+        )
+        self.assertIn("score", result["matches"][0])
+        self.assertIn("reason", result["matches"][0])
+
+        # Most important assertion: no paid AI request.
+        mock_claude.assert_not_called()
 
 if __name__ == "__main__":
     unittest.main()
