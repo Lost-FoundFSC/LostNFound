@@ -18,11 +18,9 @@ function StageProgress({report}) {
   </div>
 }
 
-function ReportCard({report, onChange, readOnly = false}) {
+function ReportCard({report, onChange, onOpen, readOnly = false}) {
   const [expanded, setExpanded] = useState(false)
-  const [editing, setEditing] = useState(false)
   const [confirmCancel, setConfirmCancel] = useState(false)
-  const [draft, setDraft] = useState({title:report.title,category:report.category,location:report.location,description:report.description})
   const active = ACTIVE_STATUSES.has(report.status) && !report.archiveSemester
   const maxMatch = report.possibleMatches.map(m => safeScore(m.matchScore)).filter(s => s !== null)
   const bestMatch = maxMatch.length ? Math.max(...maxMatch) : null
@@ -76,13 +74,9 @@ function ReportCard({report, onChange, readOnly = false}) {
     return () => controller.abort()
   }, [report.formId, report.type])
 
-  function saveEdit(e) {
-    e.preventDefault()
-    if (!draft.title.trim() || !draft.location.trim()) return
-    onChange(report.id,{title:draft.title.trim(),category:draft.category.trim(),location:draft.location.trim(),description:draft.description.trim()})
-    setEditing(false)
-  }
-  function cancelEdit() { setDraft({title:report.title,category:report.category,location:report.location,description:report.description}); setEditing(false) }
+  // Students cannot edit a report after it is submitted, so a bad actor
+  // cannot change the details Campus Security relies on. To fix a mistake,
+  // contact Campus Security or cancel the report and file a new one.
   return <article className="account-report-card">
     <div className="account-report-row">
       <button type="button" className="account-report-title" aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}>
@@ -115,8 +109,9 @@ function ReportCard({report, onChange, readOnly = false}) {
         </div>
       )}
       <div className="account-report-actions">
-        <button type="button" onClick={()=>{setExpanded(v=>!v);setEditing(false)}}>{expanded?'Hide':'View'}</button>
-        {!readOnly && active && <><button type="button" onClick={()=>{setExpanded(true);setEditing(true);setConfirmCancel(false)}}>Edit</button><button type="button" onClick={()=>setConfirmCancel(true)}>Cancel</button></>}
+        <button type="button" onClick={()=>setExpanded(v=>!v)}>{expanded?'Hide':'View'}</button>
+        {onOpen && <button type="button" onClick={()=>onOpen(report)} aria-label={`Open form for ${report.title}`}>Open form</button>}
+        {!readOnly && active && <button type="button" onClick={()=>setConfirmCancel(true)}>Cancel</button>}
       </div>
     </div>
     {expanded && <div className="account-report-details">
@@ -126,13 +121,7 @@ function ReportCard({report, onChange, readOnly = false}) {
       <p className="account-description">{report.description || 'No description available.'}</p>
       {report.claimPending && <p className="account-note">A claim is awaiting staff verification. This demo does not perform verification.</p>}
       {report.archiveSemester && <p className="account-note">Archived: {report.archiveSemester}. Original status preserved.</p>}
-      {editing && <form className="account-edit-form" onSubmit={saveEdit}>
-        <label>Item name<input maxLength={120} value={draft.title} onChange={e=>setDraft(d=>({...d,title:e.target.value}))} required/></label>
-        <label>Category<input maxLength={70} value={draft.category} onChange={e=>setDraft(d=>({...d,category:e.target.value}))}/></label>
-        <label>Location<input maxLength={120} value={draft.location} onChange={e=>setDraft(d=>({...d,location:e.target.value}))} required/></label>
-        <label className="account-full">Description<textarea rows={3} maxLength={1000} value={draft.description} onChange={e=>setDraft(d=>({...d,description:e.target.value}))}/></label>
-        <div className="account-form-actions"><button type="button" className="account-button-secondary" onClick={cancelEdit}>Discard</button><button type="submit" className="account-button-primary">Save demo changes</button></div>
-      </form>}
+      <p className="account-note">Reports cannot be edited after they are submitted. To correct something, contact Campus Security.</p>
     </div>}
     {confirmCancel && <div className="account-confirm" role="group" aria-label={`Confirm cancellation of ${report.title}`}>
       <span>Cancel report “{report.title}”? Its record will remain under Past Reports.</span>
@@ -143,7 +132,7 @@ function ReportCard({report, onChange, readOnly = false}) {
 }
 
 
-export default function AccountPage({onNavigate}) {
+export default function AccountPage({onNavigate, onOpenReport}) {
   const [reports,setReports] = useState(DEMO_REPORTS)
   const [pastFilter,setPastFilter] = useState('all')
   const [profileEditing,setProfileEditing] = useState(false)
@@ -177,18 +166,18 @@ export default function AccountPage({onNavigate}) {
     {metrics.possible > 0 && <button className="account-button-primary" type="button" onClick={()=>onNavigate('possible-matches')}>Review possible matches ({metrics.possible})</button>}
     <section className="account-report-section" aria-labelledby="active-report-title">
       <div className="account-section-heading"><h2 id="active-report-title">Active reports</h2><span>{activeReports.length} open</span></div>
-      <div className="account-report-list">{activeReports.length ? activeReports.map(report=><ReportCard key={report.id} report={report} onChange={editReport}/>) : <p className="account-empty">No active reports. Create one to get started.</p>}</div>
+      <div className="account-report-list">{activeReports.length ? activeReports.map(report=><ReportCard key={report.id} report={report} onChange={editReport} onOpen={onOpenReport}/>) : <p className="account-empty">No active reports. Create one to get started.</p>}</div>
     </section>
     <section className="account-report-section" aria-labelledby="past-report-title">
       <div className="account-section-heading"><h2 id="past-report-title">Past reports</h2><span>Closed and recovered reports</span></div>
       <div className="account-filters" role="group" aria-label="Past report filter">{[['all','All'],['returned','Returned'],['closed','Closed / Cancelled']].map(([key,label])=><button key={key} type="button" className={pastFilter===key?'selected':''} aria-pressed={pastFilter===key} onClick={()=>setPastFilter(key)}>{label}</button>)}</div>
-      <div className="account-report-list">{filteredPast.length ? filteredPast.map(report=><ReportCard key={report.id} report={report} onChange={editReport} readOnly/>) : <p className="account-empty">No reports in this category.</p>}</div>
+      <div className="account-report-list">{filteredPast.length ? filteredPast.map(report=><ReportCard key={report.id} report={report} onChange={editReport} onOpen={onOpenReport} readOnly/>) : <p className="account-empty">No reports in this category.</p>}</div>
     </section>
     <section className="account-report-section" aria-labelledby="archive-title">
       <div className="account-section-heading"><h2 id="archive-title">Archives</h2><span>Records from completed semesters</span></div>
       <button className="account-archive-toggle" type="button" aria-expanded={showArchives} onClick={()=>setShowArchives(v=>!v)}>{showArchives?'Hide archives':'View archived reports'} <span aria-hidden="true">{showArchives?'▴':'▾'}</span></button>
-      {showArchives && <div className="account-report-list">{archivedReports.length?archivedReports.map(report=><div key={report.id}><p className="account-archive-semester">{report.archiveSemester}</p><ReportCard report={report} onChange={editReport} readOnly/></div>):<p className="account-empty">No archived reports yet.</p>}</div>}
+      {showArchives && <div className="account-report-list">{archivedReports.length?archivedReports.map(report=><div key={report.id}><p className="account-archive-semester">{report.archiveSemester}</p><ReportCard report={report} onChange={editReport} onOpen={onOpenReport} readOnly/></div>):<p className="account-empty">No archived reports yet.</p>}</div>}
     </section>
-    <p className="account-data-notice">This page is a local frontend prototype. Edits, cancellations, and profile changes reset on refresh. Real student records, AI matching, account permissions, and semester archiving require backend services.</p>
+    <p className="account-data-notice">This page is a local frontend prototype. Cancellations and profile changes reset on refresh. Real student records, AI matching, account permissions, and semester archiving require backend services.</p>
   </section>
 }

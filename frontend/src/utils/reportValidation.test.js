@@ -33,7 +33,7 @@ describe('validateReport', () => {
   const valid = {
     reportType: 'lost', fullName: 'Matthew Quintanilla', email: 'quinma1@farmingdale.edu',
     studentId: 'R12345678', phone: '5165512685', category: 'Electronics', itemName: 'iPhone',
-    description: 'Silver edges', estimatedValue: '1000', incidentDate: '2026-10-11', incidentTime: '',
+    description: 'Silver edges', estimatedValue: '1000', incidentDate: '2026-10-11', incidentTime: '14:30',
     campusLocation: 'Hale Hall', locationDetails: '', liabilityAccepted: true,
   }
 
@@ -81,8 +81,10 @@ describe('validateReport', () => {
     expect(Object.keys(errors).sort()).toEqual(['category', 'description', 'itemName', 'liabilityAccepted'])
   })
 
-  it('allows the date and campus location to be left blank', () => {
-    expect(validateReport({ ...valid, incidentDate: '', campusLocation: '' }, today)).toEqual({})
+  it('allows the campus location to be left blank but requires the date and time', () => {
+    expect(validateReport({ ...valid, campusLocation: '' }, today)).toEqual({})
+    expect(validateReport({ ...valid, incidentDate: '' }, today).incidentDate).toBe(REPORT_ERRORS.incidentDateRequired)
+    expect(validateReport({ ...valid, incidentTime: '' }, today).incidentTime).toBe(REPORT_ERRORS.incidentTimeRequired)
   })
 
   it('rejects future dates and negative values', () => {

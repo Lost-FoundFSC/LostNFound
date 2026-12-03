@@ -3,7 +3,9 @@
 Every photo is re-saved with Pillow, which:
 - confirms the file really is an image (not just named .jpg),
 - rotates it upright using the phone's orientation tag,
-- removes metadata such as GPS location from phone photos.
+- removes metadata such as GPS location from phone photos,
+- shrinks very large photos (like 48-50 megapixel phone photos) instead of
+  refusing them, so a normal phone photo is never rejected.
 """
 from io import BytesIO
 
@@ -12,7 +14,8 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 
 MAX_IMAGES_PER_REPORT = 5
 MAX_IMAGE_BYTES = 5 * 1024 * 1024  # 5 MB
-MAX_IMAGE_PIXELS = 40_000_000      # about 7000 x 5700
+MAX_IMAGE_PIXELS = 120_000_000     # guard against "decompression bomb" files
+MAX_STORED_SIDE = 4000             # longest side kept, in pixels
 
 # Pillow format name -> file extension
 ALLOWED_FORMATS = {'JPEG': '.jpg', 'PNG': '.png', 'WEBP': '.webp'}
@@ -39,6 +42,7 @@ def clean_image(uploaded_file):
 
             image.load()
             image = ImageOps.exif_transpose(image)
+            image.thumbnail((MAX_STORED_SIDE, MAX_STORED_SIDE))  # only ever shrinks
             if image_format == 'JPEG' and image.mode not in ('RGB', 'L'):
                 image = image.convert('RGB')
 

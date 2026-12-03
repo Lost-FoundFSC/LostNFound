@@ -1,7 +1,7 @@
 """API endpoint: POST /api/match/
 
 Body (JSON): {"form_id": "L#384834901"}   <- a lost report's form ID
-Response:    {"source": "claude", "prompt_version": "v2",
+Response:    {"source": "claude", "prompt_version": "v3",
               "matches": [{"form_id": "F#238832420", "score": 87, "reason": "..."}]}
 
 Pulls the candidates straight from Matthew's FoundReport table.
@@ -16,6 +16,7 @@ from django.views.decorators.http import require_POST
 from reports.models import FoundReport, LostReport
 
 from .services import find_matches
+from .examples import confirmed_examples
 
 from .fallback import fallback_match
 from .services import PROMPT_VERSION, MIN_SCORE_TO_SHOW
@@ -81,7 +82,7 @@ def match_view(request):
             "matches": matches,
         }
     else:
-        result = find_matches(lost_data, found_data)
+        result = find_matches(lost_data, found_data, confirmed_examples(lost.category))
 
     result["lost_form_id"] = lost.form_id
     return JsonResponse(result)

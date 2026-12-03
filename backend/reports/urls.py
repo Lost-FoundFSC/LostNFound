@@ -26,6 +26,8 @@ urlpatterns = [
     # Students
     path('', views.submit_report, name='report-submit'),
     path('mine/', views.my_reports, name='my-reports'),
+    path('mine/<form_id:form_id>/', views.my_report_detail, name='my-report-detail'),
+    path('locations/', views.campus_locations, name='campus-locations'),
     path('progress/<form_id:form_id>/', views.ReportProgress.as_view(), name='report-progress'),
     path('<form_id:form_id>/matches/', views.PotentialMatches.as_view(), name='potential-matches'),
     # Campus Security

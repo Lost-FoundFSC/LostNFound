@@ -10,6 +10,7 @@ import './styles/tokens.css'
 import './App.css'
 import ReportPage from './pages/ReportPage'
 import ReportConfirmationPage from './pages/ReportConfirmationPage'
+import ReportViewPage from './pages/ReportViewPage'
 import LogoutPage from './pages/LogoutPage'
 import PossibleMatchesPage from './pages/PossibleMatchesPage'
 import SearchPage from './pages/SearchPage'
@@ -20,6 +21,7 @@ const knownPages = new Set([
   'report-confirmation',
   'logout',
   'possible-matches',
+  'report-view',
 ])
 function readPage() {
   const candidate = window.location.hash.replace(/^#\/?/, '')
@@ -32,6 +34,8 @@ export default function App() {
   // Backend reply for the last submitted report ({ formId, reportType, ... }).
   const [submittedReport, setSubmittedReport] = useState(null)
   const [lostReportFormIds, setLostReportFormIds] = useState(readLostReportIds)
+  // Report picked on the My Account dashboard, shown in the Forms page.
+  const [viewedReport, setViewedReport] = useState(null)
 
   useEffect(() => {
     function syncHash() { setActivePage(readPage()) }
@@ -53,6 +57,11 @@ export default function App() {
     setLostReportFormIds(addLostReportId(lostReportFormIds, submission.formId))
   }
 
+  function openReport(report) {
+    setViewedReport(report)
+    navigate('report-view')
+  }
+
   function viewPotentialMatches() {
     navigate('possible-matches')
   }
@@ -66,11 +75,13 @@ export default function App() {
 ) : activePage === 'sign-in' ? (
   <SignInPage onNavigate={navigate} />
 ) : activePage === 'my-account' ? (
-  <AccountPage onNavigate={navigate} />
+  <AccountPage onNavigate={navigate} onOpenReport={openReport} />
 ) : activePage === 'search' ? (
   <SearchPage />
 ) : activePage === 'forms' ? (
   <ReportPage onNavigate={navigate} onSubmitted={recordSubmission} />
+) : activePage === 'report-view' ? (
+  <ReportViewPage report={viewedReport} onNavigate={navigate} />
 ) : activePage === 'report-confirmation' ? (
   <ReportConfirmationPage onNavigate={navigate} onViewMatches={viewPotentialMatches} submission={submittedReport} />
 

@@ -23,6 +23,8 @@ def create_campus_security_group(sender, using='default', **kwargs):
             'view_foundreport', 'change_foundreport',
             'view_archivedreport', 'change_archivedreport',
             'view_lostreportimage', 'view_foundreportimage', 'view_archivedreportimage',
+            # Refused form submissions: review and add notes.
+            'view_rejectedsubmission', 'change_rejectedsubmission',
         ],
     )
     group.permissions.add(*perms)
