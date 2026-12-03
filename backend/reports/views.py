@@ -2,7 +2,7 @@ from django.db import transaction
 from django.http import FileResponse, Http404
 from rest_framework import generics, permissions, status
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import ParseError, PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
@@ -13,15 +13,17 @@ from .archive import (
     unmatch_report,
 )
 from .images import MAX_IMAGES_PER_REPORT, ImageUploadError, clean_image
+from .rejections import record_rejection
+from .locations import CAMPUS_BOUNDS, CAMPUS_BUILDINGS, CAMPUS_OTHER_LOCATIONS
 from .models import (
     OPEN_STATUSES, ArchivedReport, FoundReport, FoundReportImage, LostReport,
-    LostReportImage, ReportType,
+    LostReportImage, RejectionReason, ReportType,
 )
 from .matching import calculate_match_score
-from .permissions import IsCampusSecurity
+from .permissions import IsCampusSecurity, is_campus_security, is_report_owner
 from .serializers import (
     ArchivedReportSerializer, FoundReportSerializer, LostReportSerializer,
-    PotentialMatchSerializer, ProgressSerializer, StatusUpdateSerializer,
+    OwnReportSerializer, PotentialMatchSerializer, ProgressSerializer, StatusUpdateSerializer,
     full_report_data,
 )
 
@@ -31,6 +33,12 @@ IMAGE_MODELS = {ReportType.LOST: LostReportImage, ReportType.FOUND: FoundReportI
 
 # ---------------------------------------------------------------- students
 
+def _reject(request, reason, errors):
+    """Refuse a submission (400) and keep a copy for Campus Security."""
+    record_rejection(request, reason, errors)
+    return Response(errors, status=status.HTTP_400_BAD_REQUEST)
+
+
 @api_view(['POST'])
 @permission_classes([permissions.AllowAny])
 def submit_report(request):
@@ -39,6 +47,9 @@ def submit_report(request):
     Uses `reportType` ('lost' or 'found') to save into the matching table.
     Accepts JSON, or multipart/form-data with up to 5 photos under `images`.
     Returns the new form ID (L#... or F#...).
+    A refused submission gets a 400, and a record (time, reason, failed
+    fields, email, fields as filled in) is kept for Campus Security; see
+    rejections.py.
     """
         # Public demo is read-only until account security is complete.
     if settings.PUBLIC_DEMO_MODE:
@@ -51,25 +62,26 @@ def submit_report(request):
             },
             status=status.HTTP_403_FORBIDDEN,
         )
-    report_type = request.data.get('reportType')
-    serializer_class = SERIALIZERS.get(report_type)
+    try:
+        data = request.data
+    except ParseError as error:  # broken JSON or form data
+        return _reject(request, RejectionReason.UNREADABLE, {'detail': str(error.detail)})
+    report_type = data.get('reportType') if hasattr(data, 'get') else None
+    serializer_class = SERIALIZERS.get(report_type) if isinstance(report_type, str) else None
     if serializer_class is None:
-        return Response(
-            {'reportType': ["Must be 'lost' or 'found'."]},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
+        return _reject(request, RejectionReason.INVALID_TYPE,
+                       {'reportType': ["Must be 'lost' or 'found'."]})
 
     serializer = serializer_class(data=request.data)
-    serializer.is_valid(raise_exception=True)
+    if not serializer.is_valid():
+        return _reject(request, RejectionReason.INVALID_FIELDS, serializer.errors)
 
     # Check every photo before saving anything, so a bad photo
     # never leaves behind a half-saved report.
     uploads = request.FILES.getlist('images')
     if len(uploads) > MAX_IMAGES_PER_REPORT:
-        return Response(
-            {'images': [f'You can upload up to {MAX_IMAGES_PER_REPORT} photos.']},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
+        return _reject(request, RejectionReason.INVALID_PHOTOS,
+                       {'images': [f'You can upload up to {MAX_IMAGES_PER_REPORT} photos.']})
     cleaned, errors = [], []
     for upload in uploads:
         try:
@@ -77,7 +89,7 @@ def submit_report(request):
         except ImageUploadError as error:
             errors.append(str(error))
     if errors:
-        return Response({'images': errors}, status=status.HTTP_400_BAD_REQUEST)
+        return _reject(request, RejectionReason.INVALID_PHOTOS, {'images': errors})
 
     image_model = IMAGE_MODELS[report_type]
     with transaction.atomic():
@@ -142,11 +154,24 @@ class PotentialMatches(APIView):
 @api_view(['GET'])
 @permission_classes([permissions.IsAuthenticated])
 def my_reports(request):
-    """Student dashboard: every report submitted with the signed-in user's email."""
+    """Student dashboard: every report (lost or found) with the signed-in
+    user's email on it, with that report's photos."""
     if not request.user.email:
         return Response([])
     reports = reports_for_email(request.user.email)
-    return Response(ProgressSerializer(reports, many=True).data)
+    return Response(OwnReportSerializer(reports, many=True, context={'request': request}).data)
+
+
+@api_view(['GET'])
+@permission_classes([permissions.IsAuthenticated])
+def my_report_detail(request, form_id):
+    """The full report form for one of the signed-in user's own reports
+    (lost or found, matched by email), so the dashboard can open it.
+    Other people's reports answer 404 so form IDs cannot be probed."""
+    report = find_report(form_id)
+    if report is None or not is_report_owner(request.user, report):
+        raise Http404
+    return Response(full_report_data(report, request))
 
 
 # --------------------------------------------------------- Campus Security
@@ -173,11 +198,13 @@ def public_report_search(request):
                 'itemName': report.item_name,
                 'category': report.category,
                 'campusLocation': report.campus_location,
-                'incidentDate': report.incident_date.isoformat(),
+                # Date is optional on the form, so it can be empty.
+                'incidentDate': report.incident_date.isoformat() if report.incident_date else None,
             })
 
+    # Newest first; reports without a date go last.
     results.sort(
-        key=lambda item: item['incidentDate'],
+        key=lambda item: item['incidentDate'] or '',
         reverse=True
     )
 
@@ -276,13 +303,34 @@ class ReportDetail(APIView):
 
 
 @api_view(['GET'])
-@permission_classes([IsCampusSecurity])
+@permission_classes([permissions.IsAuthenticated])
 def report_image(request, form_id, image_id):
-    """Campus Security only: return one photo attached to a report."""
+    """Return one photo attached to a report.
+
+    Campus Security can open any photo. A student can open photos only on
+    reports that have their account's email on them (lost or found).
+    """
     report = find_report(form_id)
     if report is None:
         raise Http404
+    if not (is_campus_security(request.user) or is_report_owner(request.user, report)):
+        raise PermissionDenied('Only Campus Security or the person whose email is on this report can view its photos.')
     image = report.images.filter(pk=image_id).first()
     if image is None:
         raise Http404
-    return FileResponse(image.image.open('rb'))
+    response = FileResponse(image.image.open('rb'))
+    # Photos are private: browsers and proxies must not keep a copy.
+    response['Cache-Control'] = 'private, no-store'
+    return response
+
+
+@api_view(['GET'])
+@permission_classes([permissions.AllowAny])
+def campus_locations(request):
+    """Locations the report form accepts, and the area a map pin must be in."""
+    return Response({
+        'buildings': CAMPUS_BUILDINGS,
+        'other': CAMPUS_OTHER_LOCATIONS,
+        'mapBounds': {side: float(value) for side, value in CAMPUS_BOUNDS.items()},
+    })
+

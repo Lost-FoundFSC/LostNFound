@@ -16,6 +16,7 @@ function fillValidForm() {
   set(/^Item name/, 'iPhone 15 Pro');
   set(/^Description/, 'Silver edges');
   set(/^Date last seen/, '2026-10-11');
+  set(/^Approximate time/, '14:30');
   set(/^Campus location/, 'Hale Hall');
   fireEvent.click(field(/I acknowledge the notice above/));
 }
@@ -74,6 +75,8 @@ describe('ReportPage', () => {
     set(/^Category/, 'Electronics');
     set(/^Item name/, 'Black game controller');
     set(/^Description/, 'Wavy line design');
+    set(/^Date found/, '2026-10-11');
+    set(/^Approximate time/, '09:15');
     fireEvent.click(field(/I acknowledge the notice above/));
     fireEvent.click(submitButton());
     await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('report-confirmation'));
@@ -91,25 +94,25 @@ describe('ReportPage', () => {
     expect(field(/^Phone/)).toBeRequired();
   });
 
-  it('does not require the date or campus location', () => {
+  it('requires the date and time but not the campus location', () => {
     render(<ReportPage />);
-    expect(field(/^Date last seen/)).not.toBeRequired();
+    expect(field(/^Date last seen/)).toBeRequired();
+    expect(field(/^Approximate time/)).toBeRequired();
     expect(field(/^Campus location/)).not.toBeRequired();
-    expect(field(/^Date last seen/).closest('label')).not.toHaveTextContent('*');
-    expect(screen.getByText('Optional. An estimate is OK.')).toBeInTheDocument();
+    expect(field(/^Date last seen/).closest('label')).toHaveTextContent('*');
   });
 
-  it('submits without a date or campus location', async () => {
+  it('submits without a campus location', async () => {
     const fetchMock = mockFetch(201, { formId: 'L#591829326', reportType: 'lost' });
     const onNavigate = vi.fn();
     render(<ReportPage onNavigate={onNavigate} />);
     fillValidForm();
-    set(/^Date last seen/, '');
     set(/^Campus location/, '');
     fireEvent.click(submitButton());
     await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('report-confirmation'));
     const sent = fetchMock.mock.calls[0][1].body;
-    expect(sent.get('incidentDate')).toBe('');
+    expect(sent.get('incidentDate')).toBe('2026-10-11');
+    expect(sent.get('incidentTime')).toBe('14:30');
     expect(sent.get('campusLocation')).toBe('');
   });
 

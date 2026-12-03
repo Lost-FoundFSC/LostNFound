@@ -71,6 +71,18 @@ The FSC Lost & Found homepage should now appear in your browser.
 
 The **Possible Matches** view automatically loads results for lost reports submitted in the current browser session. Form IDs are kept in `sessionStorage` so they survive page refreshes in that tab; they are not linked to a signed-in account. The view displays ranked found reports and a comparison score based on item name, category, date, and location; this score is not a probability or ownership decision. The endpoint omits contact details, descriptions, and photos. The development default API is `http://localhost:8000/api/reports/`, matching the report form; configure Django CORS to permit the Vite origin.
 
+### Campus map on the report form
+
+The **Approximate location** section of the report form shows a map of the Farmingdale State College campus, made with [Leaflet](https://leafletjs.com/) and [OpenStreetMap](https://www.openstreetmap.org/) map tiles. It needs **no API key, account, credit card, or billing**. Students and Campus Security can tap the map (or drag the pin) to mark where an item was lost or found, or press **Use my current location (GPS)** to drop the pin from the device's location. The pin is saved with the report as `mapLatitude`, `mapLongitude`, `mapSource` (`map` or `gps`), and `mapAccuracy` (meters, GPS only). Pins must be on the main campus; the backend checks this too.
+
+Notes:
+
+- OpenStreetMap's free tiles are fine for a class project, but their [tile usage policy](https://operations.osmfoundation.org/policies/tiles/) asks heavy-traffic sites to use another tile provider, and the "© OpenStreetMap contributors" credit on the map must stay.
+- If the map cannot load (for example, no internet), the form still works: the GPS button, campus location list, and location description can still be used.
+- Browsers only allow GPS on `https://` sites and `localhost`.
+
+The campus location list is in `src/data/campusLocations.js` and must match `backend/reports/locations.py` (a backend test checks this).
+
 ### 6. Stop the Server
 
 Press **Control + C** in the terminal.

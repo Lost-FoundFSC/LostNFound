@@ -18,6 +18,11 @@ class Category(models.TextChoices):
     OTHER = 'Other', 'Other'
 
 
+class MapPinSource(models.TextChoices):
+    MAP = 'map', 'Placed on map'
+    GPS = 'gps', 'Device GPS'
+
+
 class ReportType(models.TextChoices):
     LOST = 'lost'
     FOUND = 'found'
@@ -116,8 +121,9 @@ class ReportFields(models.Model):
     campus_location = models.CharField(max_length=100, blank=True)
     location_details = models.TextField(max_length=1000, blank=True)
 
-    # Map pin. Reserved for the upcoming campus map feature: optional and
-    # empty until the map is added to the form. Both are set or neither.
+    # Map pin from the campus map on the form (OpenStreetMap), or the device's
+    # GPS. Optional. Both coordinates are set or neither, and the pin must be
+    # on the main campus (see locations.CAMPUS_BOUNDS).
     map_latitude = models.DecimalField(
         max_digits=9, decimal_places=6, null=True, blank=True,
         validators=[MinValueValidator(-90), MaxValueValidator(90)],
@@ -126,6 +132,11 @@ class ReportFields(models.Model):
         max_digits=9, decimal_places=6, null=True, blank=True,
         validators=[MinValueValidator(-180), MaxValueValidator(180)],
     )
+    map_source = models.CharField(
+        'Map pin source', max_length=5, choices=MapPinSource.choices, blank=True,
+    )
+    # Only for GPS pins: how close the device says the reading is, in meters.
+    map_accuracy_m = models.PositiveIntegerField('GPS accuracy (m)', null=True, blank=True)
 
     liability_accepted = models.BooleanField(default=False)
 
@@ -154,7 +165,7 @@ COPIED_FIELDS = [
     'form_id', 'full_name', 'email', 'student_id', 'phone', 'category',
     'item_name', 'description', 'estimated_value', 'incident_date',
     'incident_time', 'campus_location', 'location_details',
-    'map_latitude', 'map_longitude',
+    'map_latitude', 'map_longitude', 'map_source', 'map_accuracy_m',
     'liability_accepted', 'matched_form_id', 'created_at',
 ]
 
@@ -247,3 +258,36 @@ class FoundReportImage(ReportImageBase):
 class ArchivedReportImage(ReportImageBase):
     REPORT_TYPE = 'archive'  # files keep their original lost/found folder
     report = models.ForeignKey(ArchivedReport, on_delete=models.CASCADE, related_name='images')
+
+
+# ------------------------------------------------------ rejected submissions
+
+class RejectionReason(models.TextChoices):
+    UNREADABLE = 'unreadable', 'Request could not be read'
+    INVALID_TYPE = 'invalid_type', 'Missing or unknown report type'
+    INVALID_FIELDS = 'invalid_fields', 'Form fields failed checks'
+    INVALID_PHOTOS = 'invalid_photos', 'Photos failed checks'
+
+
+class RejectedSubmission(models.Model):
+    """A report form submission the backend refused, kept for Campus Security.
+
+    The form page blocks incomplete forms, so a rejection usually means the
+    page was bypassed. Kept: when, why, which fields failed, the email, and
+    the text fields as they were filled in. Uploaded files are not kept.
+    """
+
+    received_at = models.DateTimeField(default=timezone.now, editable=False)
+    reason = models.CharField(max_length=20, choices=RejectionReason.choices)
+    report_type = models.CharField(max_length=20, blank=True)  # as sent, may be junk
+    email = models.CharField(max_length=254, blank=True)       # as typed, or the account email
+    failed_fields = models.JSONField(default=list, blank=True)  # names of the fields that failed
+    submitted_data = models.JSONField('Fields as filled in', default=dict, blank=True)
+    reviewed = models.BooleanField(default=False)
+    security_notes = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ['-received_at']
+
+    def __str__(self):
+        return f'Rejected {self.get_reason_display().lower()} at {self.received_at:%Y-%m-%d %H:%M}'

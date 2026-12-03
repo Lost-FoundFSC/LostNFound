@@ -36,7 +36,7 @@ def payload(**overrides):
         'description': 'Scratch on lid',
         'estimatedValue': '',
         'incidentDate': timezone.localdate().isoformat(),
-        'incidentTime': '',
+        'incidentTime': '14:30',
         'campusLocation': 'Greenley Library',
         'locationDetails': '2nd floor',
         'liabilityAccepted': True,
@@ -267,7 +267,6 @@ class SubmitReportTests(TempMediaMixin, APITestCase):
         response = self.client.post(self.url, payload(), format='json')
         report = LostReport.objects.get(form_id=response.data['formId'])
         self.assertIsNone(report.estimated_value)
-        self.assertIsNone(report.incident_time)
 
     def test_invalid_report_type_rejected(self):
         response = self.client.post(self.url, payload(reportType='stolen'), format='json')
@@ -279,19 +278,24 @@ class SubmitReportTests(TempMediaMixin, APITestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn('incidentDate', response.data)
 
-    def test_date_and_location_optional(self):
+    def test_location_optional(self):
         response = self.client.post(
-            self.url, payload(incidentDate='', campusLocation=''), format='json')
+            self.url, payload(campusLocation=''), format='json')
         self.assertEqual(response.status_code, 201, response.data)
         report = LostReport.objects.get(form_id=response.data['formId'])
-        self.assertIsNone(report.incident_date)
         self.assertEqual(report.campus_location, '')
 
-    def test_date_and_location_can_be_left_out(self):
+    def test_location_can_be_left_out(self):
         data = payload()
-        del data['incidentDate'], data['campusLocation']
+        del data['campusLocation']
         response = self.client.post(self.url, data, format='json')
         self.assertEqual(response.status_code, 201, response.data)
+
+    def test_date_and_time_required(self):
+        for blank in ({'incidentDate': ''}, {'incidentTime': ''}):
+            response = self.client.post(self.url, payload(**blank), format='json')
+            self.assertEqual(response.status_code, 400)
+            self.assertIn(next(iter(blank)), response.data)
 
     def test_liability_must_be_accepted(self):
         response = self.client.post(self.url, payload(liabilityAccepted=False), format='json')
@@ -409,7 +413,7 @@ class ImageUploadTests(TempMediaMixin, UsersMixin, APITestCase):
         form_id = self.submit([make_photo()], reportType='found').data['formId']
         url = reverse('report-image', args=[form_id, FoundReportImage.objects.get().id])
         self.assertIn(self.client.get(url).status_code, (401, 403))
-        self.client.force_authenticate(self.student)
+        self.client.force_authenticate(self.other_student)  # not the person who submitted it
         self.assertEqual(self.client.get(url).status_code, 403)
 
     def test_photo_must_belong_to_report(self):
@@ -463,10 +467,9 @@ class ProgressTests(TempMediaMixin, UsersMixin, APITestCase):
         self.assertFalse(data['isActive'])
         self.assertIsNotNone(data['archiveSemester'])
 
-    def test_progress_without_date_or_location(self):
-        form_id = self.submit(incidentDate='', campusLocation='').data['formId']
+    def test_progress_without_location(self):
+        form_id = self.submit(campusLocation='').data['formId']
         data = self.progress(form_id).data
-        self.assertIsNone(data['incidentDate'])
         self.assertEqual(data['campusLocation'], '')
 
     def test_unknown_form_id_404(self):
@@ -673,11 +676,11 @@ class SecurityAndArchiveTests(TempMediaMixin, UsersMixin, APITestCase):
         photo = self.client.get(response.data['images'][0]['url'])
         self.assertEqual(photo.status_code, 200)
 
-    def test_report_without_date_or_location_archives(self):
-        form_id = self.submit(incidentDate='', campusLocation='').data['formId']
+    def test_report_without_location_archives(self):
+        form_id = self.submit(campusLocation='').data['formId']
         response = self.set_status(form_id, 'returned')
         self.assertEqual(response.status_code, 200)
-        self.assertIsNone(response.data['incidentDate'])
+        self.assertEqual(response.data['campusLocation'], '')
 
     def test_closed_and_cancelled_also_archive(self):
         other = self.submit(reportType='found').data['formId']

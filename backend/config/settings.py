@@ -210,3 +210,8 @@ CORS_ALLOWED_ORIGINS = os.environ.get(
     'CORS_ALLOWED_ORIGINS',
     'http://localhost:5173,http://127.0.0.1:5173',
 ).split(',')
+
+# Lets the dashboard send the signed-in session cookie when it opens one of
+# the student's own reports (GET /api/reports/mine/<form id>/). Only the
+# origins listed above are allowed.
+CORS_ALLOW_CREDENTIALS = True
