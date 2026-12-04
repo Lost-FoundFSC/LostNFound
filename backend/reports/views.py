@@ -52,7 +52,7 @@ def submit_report(request):
     rejections.py.
     """
         # Public demo is read-only until account security is complete.
-    if settings.PUBLIC_DEMO_MODE:
+    if settings.PUBLIC_DEMO_MODE and not settings.DEMO_ALLOW_SUBMISSIONS:
         return Response(
             {
                 "detail": (

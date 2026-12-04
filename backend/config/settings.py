@@ -215,3 +215,7 @@ CORS_ALLOWED_ORIGINS = os.environ.get(
 # the student's own reports (GET /api/reports/mine/<form id>/). Only the
 # origins listed above are allowed.
 CORS_ALLOW_CREDENTIALS = True
+
+DEMO_ALLOW_SUBMISSIONS = (
+    os.environ.get("DEMO_ALLOW_SUBMISSIONS", "False").lower() == "true"
+)
