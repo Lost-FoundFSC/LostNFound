@@ -165,3 +165,47 @@ class RejectedSubmissionAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request):
         return False
+
+from .models import ItemClaim
+from .permissions import is_campus_security
+
+
+@admin.register(ItemClaim)
+class ItemClaimAdmin(admin.ModelAdmin):
+    list_display = (
+        'report_form_id',
+        'claimant',
+        'status',
+        'created_at',
+    )
+
+    list_filter = ('status', 'created_at')
+
+    search_fields = (
+        'report_form_id',
+        'claimant__username',
+        'claimant__email',
+    )
+
+    readonly_fields = (
+        'report_form_id',
+        'claimant',
+        'ownership_proof',
+        'created_at',
+        'updated_at',
+    )
+
+    def has_module_permission(self, request):
+        return is_campus_security(request.user)
+
+    def has_view_permission(self, request, obj=None):
+        return is_campus_security(request.user)
+
+    def has_change_permission(self, request, obj=None):
+        return is_campus_security(request.user)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

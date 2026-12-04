@@ -1,0 +1,75 @@
+.item-details-page {
+  max-width: 850px;
+  margin: 0 auto;
+  padding: 32px 24px;
+}
+
+.item-back-button {
+  background: none;
+  border: none;
+  color: #216044;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  margin-bottom: 24px;
+}
+
+.item-details-card {
+  background: #ffffff;
+  border: 1px solid #dddddd;
+  border-radius: 12px;
+  padding: 32px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+}
+
+.item-details-card h1 {
+  font-size: 30px;
+  margin: 20px 0;
+  color: #222222;
+}
+
+.item-status {
+  display: inline-block;
+  padding: 6px 14px;
+  border-radius: 20px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.item-status.found {
+  background: #e3f3e8;
+  color: #216044;
+}
+
+.item-status.lost {
+  background: #fce8e8;
+  color: #a32929;
+}
+
+.item-details-info {
+  line-height: 1.8;
+  color: #333333;
+}
+
+.item-claim-section {
+  border-top: 1px solid #dddddd;
+  margin-top: 24px;
+  padding-top: 24px;
+  color: #333333;
+}
+
+.claim-item-button {
+  background: #216044;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  padding: 12px 24px;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  margin-top: 12px;
+}
+
+.claim-item-button:hover {
+  background: #174630;
+}

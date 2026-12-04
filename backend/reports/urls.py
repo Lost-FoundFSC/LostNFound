@@ -23,6 +23,7 @@ class FormIdConverter:
 register_converter(FormIdConverter, 'form_id')
 
 urlpatterns = [
+    path('<form_id:form_id>/claim/', views.submit_item_claim, name='submit-item-claim'),
     # Students
     path('', views.submit_report, name='report-submit'),
     path('mine/', views.my_reports, name='my-reports'),

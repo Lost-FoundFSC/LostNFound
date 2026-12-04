@@ -277,3 +277,30 @@ class StatusUpdateSerializer(serializers.Serializer):
         if not attrs:
             raise serializers.ValidationError('Send a status, a matchedFormId, or both.')
         return attrs
+
+from .models import ItemClaim
+
+
+class ItemClaimSerializer(serializers.ModelSerializer):
+    ownership_proof = serializers.CharField(
+        max_length=1500,
+        min_length=10,
+        trim_whitespace=True,
+    )
+
+    class Meta:
+        model = ItemClaim
+        fields = [
+            'id',
+            'report_form_id',
+            'ownership_proof',
+            'status',
+            'created_at',
+        ]
+
+        read_only_fields = [
+            'id',
+            'report_form_id',
+            'status',
+            'created_at',
+        ]
