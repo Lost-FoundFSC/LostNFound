@@ -291,3 +291,45 @@ class RejectedSubmission(models.Model):
 
     def __str__(self):
         return f'Rejected {self.get_reason_display().lower()} at {self.received_at:%Y-%m-%d %H:%M}'
+
+# ------------------------------------------------------ item claims
+
+class ClaimStatus(models.TextChoices):
+    PENDING = 'pending', 'Pending verification'
+    APPROVED = 'approved', 'Approved'
+    REJECTED = 'rejected', 'Rejected'
+
+
+class ItemClaim(models.Model):
+    report_form_id = models.CharField(max_length=11)
+
+    claimant = models.ForeignKey(
+        'auth.User',
+        on_delete=models.PROTECT,
+        related_name='item_claims',
+    )
+
+    ownership_proof = models.TextField(max_length=1500)
+
+    status = models.CharField(
+        max_length=20,
+        choices=ClaimStatus.choices,
+        default=ClaimStatus.PENDING,
+    )
+
+    security_notes = models.TextField(blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['report_form_id', 'claimant'],
+                name='unique_item_claim_per_user',
+            )
+        ]
+
+    def __str__(self):
+        return f'Claim for {self.report_form_id} by {self.claimant}'

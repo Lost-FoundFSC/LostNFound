@@ -14,6 +14,7 @@ import ReportViewPage from './pages/ReportViewPage'
 import LogoutPage from './pages/LogoutPage'
 import PossibleMatchesPage from './pages/PossibleMatchesPage'
 import SearchPage from './pages/SearchPage'
+import ItemDetailsPage from './pages/ItemDetailsPage'
 import { addLostReportId, readLostReportIds } from './utils/sessionReports'
 
 const knownPages = new Set([
@@ -22,6 +23,7 @@ const knownPages = new Set([
   'logout',
   'possible-matches',
   'report-view',
+  'item-details',
 ])
 function readPage() {
   const candidate = window.location.hash.replace(/^#\/?/, '')
@@ -36,6 +38,7 @@ export default function App() {
   const [lostReportFormIds, setLostReportFormIds] = useState(readLostReportIds)
   // Report picked on the My Account dashboard, shown in the Forms page.
   const [viewedReport, setViewedReport] = useState(null)
+  const [selectedItem, setSelectedItem] = useState(null)
 
   useEffect(() => {
     function syncHash() { setActivePage(readPage()) }
@@ -49,6 +52,11 @@ export default function App() {
     setActivePage(page)
     if (window.innerWidth < 800) setMenuOpen(false)
   }
+
+  function viewItem(report) {
+  setSelectedItem(report)
+  navigate('item-details')
+}
 
   function recordSubmission(submission) {
     setSubmittedReport(submission)
@@ -77,7 +85,12 @@ export default function App() {
 ) : activePage === 'my-account' ? (
   <AccountPage onNavigate={navigate} onOpenReport={openReport} />
 ) : activePage === 'search' ? (
-  <SearchPage />
+  <SearchPage onViewItem={viewItem} />
+) : activePage === 'item-details' ? (
+  <ItemDetailsPage
+    report={selectedItem}
+    onNavigate={navigate}
+  />
 ) : activePage === 'forms' ? (
   <ReportPage onNavigate={navigate} onSubmitted={recordSubmission} />
 ) : activePage === 'report-view' ? (

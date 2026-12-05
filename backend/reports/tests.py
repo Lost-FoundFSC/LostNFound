@@ -956,6 +956,7 @@ class PublicReportSearchTests(APITestCase):
         allowed_fields = {
             'formId',
             'reportType',
+            'status',
             'itemName',
             'category',
             'campusLocation',
@@ -1006,3 +1007,128 @@ class PublicReportSearchTests(APITestCase):
 
         self.assertNotIn('Closed Backpack', names)
         self.assertIn('Found Headphones', names)
+
+from .models import ItemClaim, ClaimStatus
+
+
+class ItemClaimTests(APITestCase):
+
+    def setUp(self):
+        cache.clear()
+
+        self.user = get_user_model().objects.create_user(
+            username='claim_test_user',
+            password='TestPassword123!'
+        )
+
+        self.client.post(
+            reverse('report-submit'),
+            payload(
+                reportType='found',
+                itemName='Black Headphones'
+            ),
+            format='json'
+        )
+
+        self.client.post(
+            reverse('report-submit'),
+            payload(
+                reportType='lost',
+                itemName='Blue Backpack'
+            ),
+            format='json'
+        )
+
+        self.found = FoundReport.objects.get()
+        self.lost = LostReport.objects.get()
+
+        self.claim_url = reverse(
+            'submit-item-claim',
+            args=[self.found.form_id.replace('#', '')]
+        )
+
+        self.proof = {
+            'ownership_proof': 'There is a small scratch on the left side.'
+        }
+
+    def test_unauthenticated_claim_rejected(self):
+        response = self.client.post(
+            self.claim_url, self.proof, format='json'
+        )
+        self.assertIn(response.status_code, [401, 403])
+        self.assertEqual(ItemClaim.objects.count(), 0)
+
+    def test_authenticated_claim_accepted(self):
+        self.client.force_authenticate(user=self.user)
+
+        response = self.client.post(
+            self.claim_url, self.proof, format='json'
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(ItemClaim.objects.count(), 1)
+
+        claim = ItemClaim.objects.get()
+        self.assertEqual(claim.claimant, self.user)
+        self.assertEqual(claim.report_form_id, self.found.form_id)
+        self.assertEqual(claim.status, ClaimStatus.PENDING)
+
+    def test_lost_item_claim_rejected(self):
+        self.client.force_authenticate(user=self.user)
+
+        url = reverse(
+            'submit-item-claim',
+            args=[self.lost.form_id.replace('#', '')]
+        )
+
+        response = self.client.post(
+            url, self.proof, format='json'
+        )
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(ItemClaim.objects.count(), 0)
+
+    def test_duplicate_claim_rejected(self):
+        self.client.force_authenticate(user=self.user)
+
+        first = self.client.post(
+            self.claim_url, self.proof, format='json'
+        )
+
+        second = self.client.post(
+            self.claim_url, self.proof, format='json'
+        )
+
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(second.status_code, 400)
+        self.assertEqual(ItemClaim.objects.count(), 1)
+
+    def test_insufficient_ownership_proof_rejected(self):
+        self.client.force_authenticate(user=self.user)
+
+        response = self.client.post(
+            self.claim_url,
+            {'ownership_proof': 'Mine'},
+            format='json'
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(ItemClaim.objects.count(), 0)
+
+    def test_claimant_cannot_approve_own_claim(self):
+        self.client.force_authenticate(user=self.user)
+
+        response = self.client.post(
+            self.claim_url,
+            {
+                **self.proof,
+                'status': 'approved'
+            },
+            format='json'
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(
+            ItemClaim.objects.get().status,
+            ClaimStatus.PENDING
+        )   

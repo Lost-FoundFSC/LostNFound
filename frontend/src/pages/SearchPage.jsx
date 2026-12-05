@@ -5,7 +5,7 @@ import API_BASE_URL from '../config/api';
 
 const API_URL = `${API_BASE_URL}/api/reports/search/`;
 
-export default function SearchPage() {
+export default function SearchPage({ onViewItem }) {
   const [reports, setReports] = useState([])
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('all')
@@ -120,6 +120,13 @@ export default function SearchPage() {
                 <p className="search-report-id">
                   Report ID: {report.formId}
                 </p>
+                <button
+                  type="button"
+                  className="view-item-button"
+                  onClick={() => onViewItem(report)}
+  >
+                 View Item Details
+                </button>
               </article>
             ))}
           </div>

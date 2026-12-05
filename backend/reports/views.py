@@ -195,10 +195,10 @@ def public_report_search(request):
             results.append({
                 'formId': report.form_id,
                 'reportType': report_type,
+                'status': report.status,
                 'itemName': report.item_name,
                 'category': report.category,
                 'campusLocation': report.campus_location,
-                # Date is optional on the form, so it can be empty.
                 'incidentDate': report.incident_date.isoformat() if report.incident_date else None,
             })
 
@@ -334,3 +334,51 @@ def campus_locations(request):
         'mapBounds': {side: float(value) for side, value in CAMPUS_BOUNDS.items()},
     })
 
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework import status
+from django.db import IntegrityError, transaction
+
+from .models import ItemClaim, FoundReport, ReportStatus, normalize_form_id
+from .serializers import ItemClaimSerializer
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def submit_item_claim(request, form_id):
+    form_id = normalize_form_id(form_id)
+
+    report = FoundReport.objects.filter(
+        form_id=form_id,
+        status__in=[
+            ReportStatus.REPORTED,
+            ReportStatus.POSSIBLE_MATCH,
+        ],
+    ).first()
+
+    if report is None:
+        return Response(
+            {'error': 'This item is not available for claiming.'},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    serializer = ItemClaimSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+
+    try:
+        with transaction.atomic():
+            serializer.save(
+                claimant=request.user,
+                report_form_id=report.form_id,
+            )
+    except IntegrityError:
+        return Response(
+            {'error': 'You have already submitted a claim for this item.'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    return Response(
+        serializer.data,
+        status=status.HTTP_201_CREATED,
+    )
