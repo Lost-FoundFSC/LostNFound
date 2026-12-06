@@ -4,8 +4,9 @@ import './SearchPage.css'
 
 const API_URL = 'http://localhost:8000/api/reports/search/'
 
-export default function SearchPage() {
+export default function SearchPage({ onNavigate }) {
   const [reports, setReports] = useState([])
+  const [semester, setSemester] = useState('')
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('all')
   const [loading, setLoading] = useState(true)
@@ -31,6 +32,7 @@ export default function SearchPage() {
         }
 
         setReports(data.results)
+        setSemester(data.semester || '')
       } catch (err) {
         if (err.name !== 'AbortError') {
           setError('Reports could not be loaded. Please try again.')
@@ -66,7 +68,7 @@ export default function SearchPage() {
     <div className="search-page">
       <header className="search-header">
         <h1>Search Lost & Found</h1>
-        <p>Browse items reported lost or found on campus.</p>
+        <p>Browse open items reported during {semester || 'the current semester'}.</p>
       </header>
 
       <section className="search-controls">
@@ -111,11 +113,19 @@ export default function SearchPage() {
                   {report.reportType === 'lost' ? 'Lost' : 'Found'}
                 </span>
 
-                <h2>{report.itemName}</h2>
+                <button
+                  type="button"
+                  className="search-card-link"
+                  onClick={() => onNavigate?.('item', report.formId)}
+                  aria-label={`View ${report.itemName} report`}
+                >
+                  <h2>{report.itemName}</h2>
+                </button>
 
                 <p><strong>Category:</strong> {report.category}</p>
                 <p><strong>Location:</strong> {report.campusLocation}</p>
-                <p><strong>Date:</strong> {report.incidentDate}</p>
+                <p><strong>Date:</strong> {report.incidentDate || 'Not specified'}</p>
+                <p><strong>Report status:</strong> {report.status?.replaceAll('_', ' ') || 'Open'}</p>
                 <p className="search-report-id">
                   Report ID: {report.formId}
                 </p>

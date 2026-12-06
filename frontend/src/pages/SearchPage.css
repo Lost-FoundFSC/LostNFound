@@ -94,7 +94,28 @@
 .search-card h2 {
   font-size: 20px;
   color: #263838;
+  margin: 0;
+}
+
+.search-card-link {
+  display: block;
   margin: 14px 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+
+.search-card-link:hover h2 {
+  color: #388b6b;
+  text-decoration: underline;
+}
+
+.search-card-link:focus-visible {
+  outline: 3px solid #388b6b;
+  outline-offset: 4px;
+  border-radius: 2px;
 }
 
 .search-card p {

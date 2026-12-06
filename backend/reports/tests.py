@@ -932,6 +932,7 @@ class PublicReportSearchTests(APITestCase):
             'category',
             'campusLocation',
             'incidentDate',
+            'status',
         }
 
         for item in results:
@@ -978,3 +979,37 @@ class PublicReportSearchTests(APITestCase):
 
         self.assertNotIn('Closed Backpack', names)
         self.assertIn('Found Headphones', names)
+
+    def test_search_only_includes_current_semester_reports_with_dates(self):
+        today = timezone.localdate()
+        if today.month <= 5:
+            semester_start = today.replace(month=1, day=1)
+        elif today.month <= 8:
+            semester_start = today.replace(month=6, day=1)
+        else:
+            semester_start = today.replace(month=9, day=1)
+
+        current = self.client.post(
+            reverse('report-submit'),
+            payload(itemName='Current term item', incidentDate=today.isoformat()),
+            format='json',
+        )
+        self.client.post(
+            reverse('report-submit'),
+            payload(itemName='Older term item', incidentDate=(semester_start - timedelta(days=1)).isoformat()),
+            format='json',
+        )
+        self.client.post(
+            reverse('report-submit'),
+            payload(itemName='Undated item', incidentDate=''),
+            format='json',
+        )
+
+        response = self.client.get(reverse('public-report-search'))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['semester'], semester_for(today))
+        self.assertEqual(
+            [report['formId'] for report in response.data['results']],
+            [current.data['formId']],
+        )
+        self.assertEqual(response.data['results'][0]['status'], 'reported')
