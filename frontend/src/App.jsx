@@ -16,7 +16,11 @@ import LogoutPage from './pages/LogoutPage'
 import PossibleMatchesPage from './pages/PossibleMatchesPage'
 import SearchPage from './pages/SearchPage'
 import ItemDetailsPage from './pages/ItemDetailsPage'
+import SecurityDashboardPage from './pages/SecurityDashboardPage'
+import SecurityReportPage from './pages/SecurityReportPage'
+import SecurityClaimPage from './pages/SecurityClaimPage'
 import { addLostReportId, readLostReportIds } from './utils/sessionReports'
+import API_BASE_URL from './config/api'
 
 const knownPages = new Set([
   ...NAV_ITEMS.map(item => item.key),
@@ -26,6 +30,9 @@ const knownPages = new Set([
   'report-view',
   'my-report',
   'item-details',
+  'security-dashboard',
+  'security-report',
+  'security-claim',
 ])
 function readPage() {
   const candidate = window.location.hash.replace(/^#\/?/, '')
@@ -42,12 +49,46 @@ export default function App() {
   const [myReport, setMyReport] = useState(null)
   const [viewedReport, setViewedReport] = useState(null)
   const [selectedItem, setSelectedItem] = useState(null)
+  const [selectedSecurityReport, setSelectedSecurityReport] = useState(null)
+  const [selectedSecurityClaim, setSelectedSecurityClaim] = useState(null)
+  const [session, setSession] = useState(null)
 
   useEffect(() => {
     function syncHash() { setActivePage(readPage()) }
     window.addEventListener('hashchange', syncHash)
     return () => window.removeEventListener('hashchange', syncHash)
   }, [])
+
+  useEffect(() => {
+  const controller = new AbortController()
+
+  async function loadSession() {
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/api/auth/session/`,
+        {
+          credentials: 'include',
+          signal: controller.signal,
+        }
+      )
+
+      if (!response.ok) {
+        throw new Error('Unable to retrieve session.')
+      }
+
+      const data = await response.json()
+      setSession(data.authenticated ? data : null)
+    } catch (error) {
+      if (error.name !== 'AbortError') {
+        setSession(null)
+      }
+    }
+  }
+
+  loadSession()
+
+  return () => controller.abort()
+}, [activePage])
 
   function navigate(page) {
     if (!knownPages.has(page)) return
@@ -81,9 +122,24 @@ export default function App() {
   function viewPotentialMatches() {
     navigate('possible-matches')
   }
+  function openSecurityReport(report) {
+    setSelectedSecurityReport(report)
+    navigate('security-report')
+}
+
+function openSecurityClaim(claim) {
+    setSelectedSecurityClaim(claim)
+    navigate('security-claim')
+}
 
   return <div className={`app-shell ${menuOpen ? 'app-shell--sidebar-open' : ''}`}>
-    <Sidebar open={menuOpen} onNavigate={navigate} activePage={activePage} onClose={() => setMenuOpen(false)} />
+    <Sidebar
+      open={menuOpen}
+      onNavigate={navigate}
+      activePage={activePage}
+      onClose={() => setMenuOpen(false)}
+      session={session}
+/>
     <main className="main-area">
       <button className="menu-toggle" aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'} aria-expanded={menuOpen} aria-controls="app-navigation" onClick={() => setMenuOpen(current => !current)}><Icon name={menuOpen ? 'close' : 'menu'} size={24}/></button>
       {activePage === 'home' ? (
@@ -101,7 +157,23 @@ export default function App() {
     report={selectedItem}
     onNavigate={navigate}
   />
-) : activePage === 'forms' ? (
+) : activePage === 'security-dashboard' ? (
+  <SecurityDashboardPage
+    onOpenReport={openSecurityReport}
+    onOpenClaim={openSecurityClaim}
+  />
+) : activePage === 'security-report' ? (
+  <SecurityReportPage
+    report={selectedSecurityReport}
+    onNavigate={navigate}
+  />
+) : activePage === 'security-claim' ? (
+  <SecurityClaimPage
+    claim={selectedSecurityClaim}
+    onNavigate={navigate}
+    onOpenReport={openSecurityReport}
+  />
+) : activePage === 'forms' ? (  
   <ReportPage onNavigate={navigate} onSubmitted={recordSubmission} />
 ) : activePage === 'report-view' ? (
   <ReportViewPage report={viewedReport} onNavigate={navigate} />
