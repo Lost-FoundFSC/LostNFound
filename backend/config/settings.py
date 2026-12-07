@@ -52,6 +52,11 @@ SECURE_PROXY_SSL_HEADER = (
 SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
 
+# Allow authentication cookies between the hosted React frontend
+# and Django API, which use separate origins.
+SESSION_COOKIE_SAMESITE = "None" if not DEBUG else "Lax"
+CSRF_COOKIE_SAMESITE = "None" if not DEBUG else "Lax"
+
 # Redirect HTTP requests to HTTPS in production.
 SECURE_SSL_REDIRECT = not DEBUG
 
