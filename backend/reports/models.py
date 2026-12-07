@@ -29,7 +29,7 @@ class ReportType(models.TextChoices):
 
 
 class ReportStatus(models.TextChoices):
-    """Same stages as REPORT_STAGES in frontend/src/data/accountDemoData.js."""
+    """Same stages as REPORT_STAGES in frontend/src/data/reportStatus.js."""
 
     # Open: report stays in the lost/found tables.
     REPORTED = 'reported', 'Reported'
@@ -208,16 +208,47 @@ class FoundReport(OpenReport):
     REPORT_TYPE = ReportType.FOUND
 
 
+class CancelReason(models.TextChoices):
+    """Why a student cancelled their own report (shown on the dashboard)."""
+
+    FOUND_IT = 'found_it', 'I found it myself'
+    NO_LONGER_SEARCHING = 'no_longer_searching', "I'm no longer looking for it"
+    RETURNED_TO_OWNER = 'returned_to_owner', 'I gave it back to the owner myself'
+    SUBMITTED_BY_MISTAKE = 'submitted_by_mistake', 'Submitted by mistake or a duplicate'
+    OTHER = 'other', 'Other'
+
+
+# Reasons a student can pick, by report type.
+CANCEL_REASONS_BY_TYPE = {
+    ReportType.LOST: [
+        CancelReason.FOUND_IT, CancelReason.NO_LONGER_SEARCHING,
+        CancelReason.SUBMITTED_BY_MISTAKE, CancelReason.OTHER,
+    ],
+    ReportType.FOUND: [
+        CancelReason.RETURNED_TO_OWNER, CancelReason.SUBMITTED_BY_MISTAKE,
+        CancelReason.OTHER,
+    ],
+}
+
+# Students can cancel only before Campus Security starts working on a report.
+STUDENT_CANCELLABLE_STATUSES = [ReportStatus.REPORTED, ReportStatus.POSSIBLE_MATCH]
+
+
 class ArchivedReport(ReportFields):
     """A finished report (returned, closed, or cancelled).
 
     Kept out of the lost/found tables so matching only looks at open reports.
+    Reports are never deleted: a cancelled report is kept here with the
+    reason the student gave.
     """
 
     report_type = models.CharField(max_length=5, choices=ReportType.choices)
     status = models.CharField(max_length=20, choices=DONE_STATUS_CHOICES)
     completed_at = models.DateTimeField()
     archive_semester = models.CharField(max_length=20)  # e.g. "Fall 2026"
+    # Set when the student cancelled the report from their dashboard.
+    cancel_reason = models.CharField(max_length=25, choices=CancelReason.choices, blank=True)
+    cancel_note = models.TextField(max_length=500, blank=True)
 
     is_active = False
 

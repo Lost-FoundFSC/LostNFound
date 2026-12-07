@@ -40,16 +40,17 @@ export function reportToFormValues(data) {
   }
 }
 
-/** Sample dashboard report (accountDemoData.js) -> report form values. */
+/** Report already shown on the dashboard -> report form values (used when the
+ * full report can't be loaded). Accepts dashboard reports and older samples. */
 export function demoReportToFormValues(report) {
   return {
     ...INITIAL_REPORT,
-    reportType: report.type === 'found' ? 'found' : 'lost',
+    reportType: (report.reportType || report.type) === 'found' ? 'found' : 'lost',
     category: text(report.category),
-    itemName: text(report.title),
+    itemName: text(report.itemName ?? report.title),
     description: text(report.description),
-    incidentDate: text(report.reportedAt),
-    campusLocation: text(report.location),
+    incidentDate: text(report.incidentDate ?? report.reportedAt),
+    campusLocation: text(report.campusLocation ?? report.location),
     liabilityAccepted: true,
   }
 }
