@@ -278,6 +278,7 @@ class StatusUpdateSerializer(serializers.Serializer):
             raise serializers.ValidationError('Send a status, a matchedFormId, or both.')
         return attrs
 
+
 from .models import ItemClaim
 
 
@@ -304,3 +305,89 @@ class ItemClaimSerializer(serializers.ModelSerializer):
             'status',
             'created_at',
         ]
+
+
+class SecurityClaimSerializer(serializers.ModelSerializer):
+    claimant_username = serializers.CharField(
+        source='claimant.username',
+        read_only=True,
+    )
+
+    claimant_email = serializers.EmailField(
+        source='claimant.email',
+        read_only=True,
+    )
+
+    class Meta:
+        model = ItemClaim
+        fields = [
+            'id',
+            'report_form_id',
+            'claimant_username',
+            'claimant_email',
+            'ownership_proof',
+            'status',
+            'security_notes',
+            'created_at',
+            'updated_at',
+        ]
+
+        read_only_fields = [
+            'id',
+            'report_form_id',
+            'claimant_username',
+            'claimant_email',
+            'ownership_proof',
+            'created_at',
+            'updated_at',
+        ]
+
+    def validate_status(self, value):
+        if value not in ['approved', 'rejected']:
+            raise serializers.ValidationError(
+                'Select approved or rejected.'
+            )
+        return value
+
+
+        class SecurityClaimSerializer(serializers.ModelSerializer):
+         claimant_username = serializers.CharField(
+            source='claimant.username',
+            read_only=True,
+    )
+
+    claimant_email = serializers.EmailField(
+        source='claimant.email',
+        read_only=True,
+    )
+
+    class Meta:
+        model = ItemClaim
+        fields = [
+            'id',
+            'report_form_id',
+            'claimant_username',
+            'claimant_email',
+            'ownership_proof',
+            'status',
+            'security_notes',
+            'created_at',
+            'updated_at',
+        ]
+
+        read_only_fields = [
+            'id',
+            'report_form_id',
+            'claimant_username',
+            'claimant_email',
+            'ownership_proof',
+            'created_at',
+            'updated_at',
+        ]
+
+    def validate_status(self, value):
+        if value not in ['approved', 'rejected']:
+            raise serializers.ValidationError(
+                'Select approved or rejected.'
+            )
+        return value

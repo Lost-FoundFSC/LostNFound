@@ -3,14 +3,15 @@ import Icon from '../components/Icon'
 import { AUTH_FIELD_NAMES, AUTH_ROLES } from '../data/fieldDefinitions'
 import { validateLoginId, validateSignIn } from '../auth/fscEmail'
 import './SignInPage.css'
+import API_BASE_URL from '../config/api'
 
 /**
  * Page 2 — Sign In.
  * Students sign in with a RAM ID (R + 8 digits) or an @farmingdale.edu email.
  * Campus Security signs in with an @farmingdale.edu email only.
  * Rules live in src/auth/fscEmail.js.
- * This component still does not transmit or store credentials; the backend
- * auth service must repeat the domain check before creating a session.
+ * Authentication is handled by the Django backend.
+ * Account roles and credentials are verified server-side.
  */
 export default function SignInPage({ onNavigate }) {
   const [role, setRole] = useState(AUTH_ROLES.STUDENT)
@@ -20,25 +21,76 @@ export default function SignInPage({ onNavigate }) {
   const [rememberMe, setRememberMe] = useState(false)
   const [notice, setNotice] = useState('')
   const [errors, setErrors] = useState({})
+  const [loading, setLoading] = useState(false)
 
-  function handleSubmit(event) {
-    event.preventDefault()
-    const result = validateSignIn({ loginId, password, role })
-    setErrors(result.errors)
+  
+async function handleSubmit(event) {
+  event.preventDefault()
 
-    if (!result.valid) {
-      setNotice('')
-      return
+  if (loading) return
+
+  const result = validateSignIn({ loginId, password, role })
+  setErrors(result.errors)
+  setNotice('')
+
+  if (!result.valid) return
+
+  setLoading(true)
+
+  try {
+    const csrfResponse = await fetch(
+      `${API_BASE_URL}/api/auth/csrf/`,
+      {
+        credentials: 'include',
+      }
+    )
+
+    if (!csrfResponse.ok) {
+      throw new Error('Unable to initialize authentication.')
     }
 
-    setLoginId(result.loginId)
-    // Never keep the password in state longer than needed.
-    setPassword('')
-    const label = result.loginType === 'ramId' ? 'RAM ID' : 'FSC email'
-    setNotice(
-      `${result.loginId} is a valid ${label}. Authentication is not connected yet. Use Demo Account to preview the dashboard.`
+    const { csrfToken } = await csrfResponse.json()
+
+    const response = await fetch(
+      `${API_BASE_URL}/api/auth/login/`,
+      {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRFToken': csrfToken,
+        },
+        body: JSON.stringify({
+          loginId: result.loginId,
+          password,
+          role,
+          rememberMe,
+        }),
+      }
     )
+
+    const data = await response.json()
+
+    if (!response.ok) {
+      throw new Error(data.error || 'Unable to sign in.')
+    }
+
+    setPassword('')
+
+    if (data.role === AUTH_ROLES.CAMPUS_SECURITY) {
+      onNavigate('security-dashboard')
+    } else {
+      onNavigate('my-account')
+    }
+
+  } catch (error) {
+    setNotice(error.message || 'Sign in failed.')
+  } finally {
+    setPassword('')
+    setLoading(false)
   }
+}
+
 
   function handleLoginIdBlur() {
     if (!loginId) return
@@ -107,7 +159,13 @@ export default function SignInPage({ onNavigate }) {
             <button type="button" className="signin-text-action" onClick={() => setNotice('Password recovery is not connected yet. Your team will add this when authentication is implemented.')}>Forgot Password?</button>
           </div>
 
-          <button className="signin-submit" type="submit">Sign In</button>
+          <button
+            className="signin-submit"
+            type="submit"
+           disabled={loading}
+          >
+           {loading ? 'Signing In...' : 'Sign In'}
+          </button>
           <button
   className="signin-back"
   type="button"
