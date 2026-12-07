@@ -1,5 +1,6 @@
 /* My Account dashboard and the report page opened from it (MyReportPage). */
-.account-page { padding: 22px 24px 36px; }
+/* The card fills the space; its content is centered and kept to a readable width. */
+.account-page { padding: 22px max(24px, calc((100% - 1040px) / 2)) 36px; }
 .account-page h1, .account-page h2, .account-page p { margin-top: 0; }
 
 .account-page-top { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
@@ -67,7 +68,6 @@
 .account-signin p { color: #60736b; margin-bottom: 18px; }
 
 /* Report page */
-.myreport { max-width: 980px; }
 .myreport-back { background: none; border: 0; padding: 0; color: #216044; font-weight: 700; font-size: 14px; margin-bottom: 14px; }
 .myreport-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 14px; }
 .myreport-header h1 { font-size: clamp(22px, 2.3vw, 29px); margin: 6px 0 4px; }
