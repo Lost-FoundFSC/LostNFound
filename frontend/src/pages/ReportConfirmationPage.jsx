@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
+import API_BASE_URL from '../config/api'
 import './ReportConfirmationPage.css'
 
-const MATCH_API_URL = 'http://localhost:8000/api/match/'
+const MATCH_API_URL = `${API_BASE_URL}/api/match/`
 
 function matchingStatus(source) {
   if (source === 'claude') return 'Claude AI compared this report with open found-item reports.'

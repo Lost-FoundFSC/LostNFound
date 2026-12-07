@@ -26,12 +26,15 @@ describe('SearchPage', () => {
     vi.unstubAllGlobals()
   })
 
-  it('shows the current-semester reports and opens the selected item page', async () => {
-    const onNavigate = vi.fn()
-    render(<SearchPage onNavigate={onNavigate} />)
+  it('shows the current-semester scope and opens the selected report', async () => {
+    const onViewItem = vi.fn()
+    render(<SearchPage onViewItem={onViewItem} />)
 
-    expect(await screen.findByText(/open items reported during Fall 2026/i)).toBeInTheDocument()
+    expect(await screen.findByText(/lost reports from Fall 2026/i)).toBeInTheDocument()
     fireEvent.click(await screen.findByRole('button', { name: 'View Blue backpack report' }))
-    expect(onNavigate).toHaveBeenCalledWith('item', 'L#123456789')
+    expect(onViewItem).toHaveBeenCalledWith(expect.objectContaining({
+      formId: 'L#123456789',
+      itemName: 'Blue backpack',
+    }))
   })
 })

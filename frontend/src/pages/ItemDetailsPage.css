@@ -28,6 +28,17 @@
   color: #222222;
 }
 
+.item-details-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.item-details-header h1 {
+  overflow-wrap: anywhere;
+}
+
 .item-status {
   display: inline-block;
   padding: 6px 14px;
@@ -46,9 +57,99 @@
   color: #a32929;
 }
 
+.item-report-status {
+  flex: 0 0 auto;
+  padding: 7px 12px;
+  border-radius: 20px;
+  background: #eef4f1;
+  color: #52635c;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.item-report-status--possible_match,
+.item-report-status--under_verification {
+  background: #fff3e0;
+  color: #995c00;
+}
+
+.item-report-status--ready_for_pickup {
+  background: #e3f3e8;
+  color: #216044;
+}
+
 .item-details-info {
   line-height: 1.8;
   color: #333333;
+}
+
+.item-public-note {
+  margin: 20px 0 0;
+  padding: 13px 15px;
+  border-radius: 8px;
+  background: #f2f7f4;
+  color: #526b5d;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.item-security-details {
+  margin-top: 24px;
+  border-top: 1px solid #dddddd;
+  padding-top: 20px;
+}
+
+.item-security-details h2 {
+  margin: 0 0 12px;
+  font-size: 20px;
+}
+
+.item-security-details dl {
+  display: grid;
+  gap: 0;
+  margin: 0;
+}
+
+.item-security-details dl > div {
+  display: grid;
+  grid-template-columns: minmax(110px, .7fr) minmax(0, 1.3fr);
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid #edf0ee;
+}
+
+.item-security-details dt {
+  color: #667570;
+  font-size: 13px;
+}
+
+.item-security-details dd {
+  margin: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.item-security-photos {
+  margin-top: 18px;
+}
+
+.item-security-photos h3 {
+  margin: 0 0 12px;
+  font-size: 16px;
+}
+
+.item-security-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 12px;
+}
+
+.item-security-photo-grid img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border: 1px solid #dddddd;
+  border-radius: 8px;
 }
 
 .item-claim-section {
@@ -72,4 +173,15 @@
 
 .claim-item-button:hover {
   background: #174630;
+}
+
+@media (max-width: 560px) {
+  .item-details-header {
+    flex-direction: column;
+  }
+
+  .item-security-details dl > div {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
 }
