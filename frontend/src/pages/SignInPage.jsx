@@ -82,7 +82,7 @@ export default function SignInPage({ onNavigate }) {
       if (data.role === 'student') {
         onNavigate('my-account')
       } else if (data.role === 'campus-security') {
-        setNotice('Campus Security login successful. Dashboard integration is pending.')
+        window.location.assign(`${API_BASE_URL}/admin/`)
       } else {
         setNotice('Unable to identify account role.')
       }
