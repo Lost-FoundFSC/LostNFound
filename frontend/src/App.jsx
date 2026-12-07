@@ -146,12 +146,12 @@ function openSecurityClaim(claim) {
 ) : activePage === 'search' ? (
   <SearchPage onViewItem={viewItem} />
 ) : activePage === 'item-details' ? (
-  <ItemDetailsPage
-    key={selectedItem?.formId}
-    report={selectedItem}
-    session={session}
-    onNavigate={navigate}
-  />
+<ItemDetailsPage
+  key={`${selectedItem?.formId ?? ''}:${session?.username ?? 'guest'}`}
+  report={selectedItem}
+  session={session}
+  onNavigate={navigate}
+/>
 ) : activePage === 'security-dashboard' ? (
   <SecurityDashboardPage
     onOpenReport={openSecurityReport}

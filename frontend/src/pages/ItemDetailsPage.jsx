@@ -50,7 +50,6 @@ export default function ItemDetailsPage({ report, session, onNavigate }) {
 
   useEffect(() => {
     if (!session?.authenticated || session?.role === 'campusSecurity') {
-      setLostReports([])
       return
     }
 
@@ -71,9 +70,9 @@ export default function ItemDetailsPage({ report, session, onNavigate }) {
             )
           )
         }
-      } catch (error) {
-        if (!cancelled) setLostReports([])
-      }
+    } catch {
+      if (!cancelled) setLostReports([])
+    }
     }
 
     fetchLostReports()
