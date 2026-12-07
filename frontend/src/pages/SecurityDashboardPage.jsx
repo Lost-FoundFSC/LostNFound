@@ -72,6 +72,30 @@ export default function SecurityDashboardPage({
     return () => controller.abort()
   }, [section, semester])
 
+  async function handleReopenArchived(record) {
+  if (!window.confirm(`Reopen ${record.formId} so it can be claimed/verified?`)) return
+  const csrfToken = document.cookie
+    .split('; ')
+    .find(cookie => cookie.startsWith('csrftoken='))
+    ?.split('=')[1]
+  const cleanId = record.formId.replace('#', '')
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/reports/${cleanId}/`, {
+      method: 'PATCH',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(csrfToken ? { 'X-CSRFToken': csrfToken } : {}),
+      },
+      body: JSON.stringify({ status: 'under_verification' }),
+    })
+    if (!res.ok) throw new Error('Unable to reopen report.')
+    setRecords(prev => prev.filter(r => r.formId !== record.formId))
+  } catch (err) {
+    setError(err.message)
+  }
+}
+
   return (
     <section className="security-dashboard">
       <header className="security-header">
@@ -102,18 +126,22 @@ export default function SecurityDashboardPage({
         </h2>
 
         {section === 'archive' && (
-          <div className="security-filter">
-            <label htmlFor="archive-semester">
-              Filter by semester
-            </label>
-            <input
-              id="archive-semester"
-              value={semester}
-              onChange={event => setSemester(event.target.value)}
-              placeholder="Enter semester"
-            />
-          </div>
-        )}
+  <div className="security-filter">
+    <label htmlFor="archive-semester">Filter by semester</label>
+    <select
+      id="archive-semester"
+      value={semester}
+      onChange={event => setSemester(event.target.value)}
+    >
+      <option value="">All Semesters</option>
+      <option value="Fall 2026">Fall 2026</option>
+      <option value="Summer 2026">Summer 2026</option>
+      <option value="Spring 2026">Spring 2026</option>
+      <option value="Fall 2025">Fall 2025</option>
+      <option value="Spring 2025">Spring 2025</option>
+    </select>
+  </div>
+)}
 
         {loading && <p>Loading records...</p>}
 
@@ -167,6 +195,15 @@ export default function SecurityDashboardPage({
                     >
                       View Report
                     </button>
+                    {section === 'archive' && (
+  <button
+    type="button"
+    onClick={() => handleReopenArchived(record)}
+    style={{ marginLeft: '0.5rem' }}
+  >
+    Enable Claim / Reopen
+  </button>
+)}
                   </>
                 )}
               </article>
