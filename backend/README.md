@@ -254,15 +254,19 @@ probability of ownership. Campus Security must verify a match.
 Run `python manage.py seed_demo_items` (DEBUG=True only) to add 9 real items
 with photos from `reports/sample_data/demo_items/`:
 
-- 5 returned pairs, archived and linked to each other: Herschel gray backpack,
-  Owala water bottle, Wendy's Biggie beanie, Apple Pencil (USB-C), and Sony XM6
+- 5 lost/found pairs, all open and not linked: Herschel gray backpack, Owala
+  water bottle, Wendy's Biggie beanie, Apple Pencil (USB-C), and Sony XM6
   headphones. Each lost report names the brand and model the way an owner
-  would; each found report describes the item the way a finder would. The AI
-  matcher (`matching/examples.py`) sends Claude up to 5 of these confirmed
-  pairs from the same category as the lost report (never other categories),
-  with no names, emails, or phone numbers.
-- 4 lost reports still open: Razer Blade 14 (2025), Nintendo Switch 2
-  controller, Apple Watch SE (dark blue), and iPad 10th generation.
+  would; each found report describes the item the way a finder would, so the
+  AI matcher has real pairs to find.
+- 4 lost reports with no found report yet: Razer Blade 14 (2025), Nintendo
+  Switch 2 controller, Apple Watch SE (dark blue), and iPad 10th generation.
+
+All 9 items are open, so they show in the lost and found lists and in search.
+When Campus Security links a pair and marks it Returned, both move to the
+archive, and the AI matcher (`matching/examples.py`) then sends Claude up to 5
+of these confirmed pairs from the same category as the lost report (never
+other categories), with no names, emails, or phone numbers.
 
 The command skips items that already exist, so it is safe to run again.
 

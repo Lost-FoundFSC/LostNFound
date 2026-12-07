@@ -1,11 +1,13 @@
 """Adds 9 sample items with real photos (local testing only, DEBUG=True).
 
-- 5 items were lost AND found: each has a lost report and a found report that
-  are linked to each other and marked Returned, so both sit in the archive.
-  These confirmed pairs show the AI matcher how a finder describes an item
-  compared with its owner (owners know the brand and model; finders usually
-  only describe what they see).
-- 4 items are lost reports still open, waiting for someone to find them.
+All of them are open reports, so they show in the lost and found lists and
+in search, like the reports from seed_sample_reports.
+
+- 5 items were lost AND found: each has an open lost report and an open found
+  report describing the same item. They are not linked, so the AI matcher can
+  find them: owners name the brand and model, finders usually only describe
+  what they see.
+- 4 items are lost reports with no found report yet.
 
 Photos are in reports/sample_data/demo_items/. They were resized, stripped of
 metadata, and the laptop's serial number label was blurred.
@@ -22,11 +24,9 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
-from reports.archive import change_status, match_reports
 from reports.images import clean_image
 from reports.models import (
-    FoundReport, FoundReportImage, LostReport, LostReportImage, ReportStatus,
-    form_id_exists,
+    FoundReport, FoundReportImage, LostReport, LostReportImage, form_id_exists,
 )
 
 PHOTO_DIR = Path(__file__).resolve().parents[2] / 'sample_data' / 'demo_items'
@@ -41,7 +41,7 @@ def owner(number):
 
 
 # (lost report, found report, lost photos, found photos, days ago lost, days ago found)
-RETURNED_PAIRS = [
+LOST_AND_FOUND_PAIRS = [
     (
         {'form_id': 'L#900000101', 'category': 'Accessories',
          'item_name': 'Herschel gray backpack',
@@ -119,7 +119,7 @@ RETURNED_PAIRS = [
     ),
 ]
 
-# Lost reports still waiting for a finder: (report, photos, days ago lost)
+# Lost reports with no found report yet: (report, photos, days ago lost)
 PENDING_LOST = [
     ({'form_id': 'L#900000106', 'category': 'Electronics',
       'item_name': 'Razer Blade 14 (2025)',
@@ -174,7 +174,7 @@ def _create(model, fields, days_ago, hour, image_model, photos):
 
 
 class Command(BaseCommand):
-    help = 'Add 9 sample items with photos: 5 returned lost/found pairs (archived) and 4 open lost reports.'
+    help = 'Add 9 sample items with photos: 5 open lost/found pairs and 4 open lost reports.'
 
     def handle(self, *args, **options):
         if not settings.DEBUG:
@@ -185,15 +185,12 @@ class Command(BaseCommand):
 
         created = skipped = 0
         with transaction.atomic():
-            for lost_fields, found_fields, lost_photos, found_photos, lost_days, found_days in RETURNED_PAIRS:
+            for lost_fields, found_fields, lost_photos, found_photos, lost_days, found_days in LOST_AND_FOUND_PAIRS:
                 if form_id_exists(lost_fields['form_id']) or form_id_exists(found_fields['form_id']):
                     skipped += 1
                     continue
-                lost = _create(LostReport, lost_fields, lost_days, 11, LostReportImage, lost_photos)
-                found = _create(FoundReport, found_fields, found_days, 15, FoundReportImage, found_photos)
-                match_reports(lost, found.form_id)
-                lost.refresh_from_db()
-                change_status(lost, ReportStatus.RETURNED)  # archives both, still linked
+                _create(LostReport, lost_fields, lost_days, 11, LostReportImage, lost_photos)
+                _create(FoundReport, found_fields, found_days, 15, FoundReportImage, found_photos)
                 created += 1
 
             for fields, photos, days in PENDING_LOST:
@@ -210,7 +207,7 @@ class Command(BaseCommand):
     @staticmethod
     def _all_photos():
         names = set()
-        for _, _, lost_photos, found_photos, _, _ in RETURNED_PAIRS:
+        for _, _, lost_photos, found_photos, _, _ in LOST_AND_FOUND_PAIRS:
             names.update(lost_photos + found_photos)
         for _, photos, _ in PENDING_LOST:
             names.update(photos)

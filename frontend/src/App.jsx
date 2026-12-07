@@ -6,6 +6,7 @@ import HomePage from './pages/HomePage'
 import SignInPage from './pages/SignInPage'
 import PlaceholderPage from './pages/PlaceholderPage'
 import AccountPage from "./pages/AccountPage";
+import MyReportPage from './pages/MyReportPage'
 import './styles/tokens.css'
 import './App.css'
 import ReportPage from './pages/ReportPage'
@@ -23,6 +24,7 @@ const knownPages = new Set([
   'logout',
   'possible-matches',
   'report-view',
+  'my-report',
   'item-details',
 ])
 function readPage() {
@@ -36,7 +38,8 @@ export default function App() {
   // Backend reply for the last submitted report ({ formId, reportType, ... }).
   const [submittedReport, setSubmittedReport] = useState(null)
   const [lostReportFormIds, setLostReportFormIds] = useState(readLostReportIds)
-  // Report picked on the My Account dashboard, shown in the Forms page.
+  // Report picked on the My Account dashboard, and the one whose form is shown.
+  const [myReport, setMyReport] = useState(null)
   const [viewedReport, setViewedReport] = useState(null)
   const [selectedItem, setSelectedItem] = useState(null)
 
@@ -65,6 +68,11 @@ export default function App() {
     setLostReportFormIds(addLostReportId(lostReportFormIds, submission.formId))
   }
 
+  function openMyReport(report) {
+    setMyReport(report)
+    navigate('my-report')
+  }
+
   function openReport(report) {
     setViewedReport(report)
     navigate('report-view')
@@ -83,7 +91,9 @@ export default function App() {
 ) : activePage === 'sign-in' ? (
   <SignInPage onNavigate={navigate} />
 ) : activePage === 'my-account' ? (
-  <AccountPage onNavigate={navigate} onOpenReport={openReport} />
+  <AccountPage onNavigate={navigate} onOpenReport={openMyReport} />
+) : activePage === 'my-report' ? (
+  <MyReportPage report={myReport} onNavigate={navigate} onViewForm={openReport} />
 ) : activePage === 'search' ? (
   <SearchPage onViewItem={viewItem} />
 ) : activePage === 'item-details' ? (

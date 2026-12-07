@@ -12,8 +12,11 @@ from PIL import Image
 from matching.examples import confirmed_examples
 from matching.prompts import build_user_message
 
+from .archive import change_status, match_reports
 from .models import ArchivedReport, FoundReport, LostReport, ReportStatus
 from .tests import TempMediaMixin
+
+PAIR_IDS = ['900000101', '900000102', '900000103', '900000104', '900000105']
 
 
 def seed():
@@ -23,33 +26,49 @@ def seed():
         return out.getvalue()
 
 
+def return_pairs():
+    """Do what Campus Security does: link each sample pair and mark it Returned,
+    which moves both reports to the archive."""
+    for number in PAIR_IDS:
+        lost = LostReport.objects.get(form_id=f'L#{number}')
+        match_reports(lost, f'F#{number}')
+        lost.refresh_from_db()
+        change_status(lost, ReportStatus.RETURNED)
+
+
 class SeedDemoItemsTests(TempMediaMixin, TestCase):
 
-    def test_five_returned_pairs_are_archived_and_linked(self):
+    def test_five_pairs_are_open_and_not_linked(self):
         seed()
-        lost = ArchivedReport.objects.filter(report_type='lost')
-        found = ArchivedReport.objects.filter(report_type='found')
-        self.assertEqual((lost.count(), found.count()), (5, 5))
-        for report in lost:
-            partner = ArchivedReport.objects.get(form_id=report.matched_form_id)
-            self.assertEqual(partner.report_type, 'found')
-            self.assertEqual(partner.matched_form_id, report.form_id)
-            self.assertEqual((report.status, partner.status), (ReportStatus.RETURNED, ReportStatus.RETURNED))
-            self.assertGreaterEqual(partner.incident_date, report.incident_date)
-            self.assertTrue(report.images.exists())
-            self.assertTrue(partner.images.exists())
+        self.assertEqual(ArchivedReport.objects.count(), 0)
+        self.assertEqual(FoundReport.objects.count(), 5)
+        for number in PAIR_IDS:
+            lost = LostReport.objects.get(form_id=f'L#{number}')
+            found = FoundReport.objects.get(form_id=f'F#{number}')
+            self.assertEqual((lost.status, found.status), (ReportStatus.REPORTED, ReportStatus.REPORTED))
+            self.assertEqual((lost.matched_form_id, found.matched_form_id), ('', ''))
+            self.assertGreaterEqual(found.incident_date, lost.incident_date)
+            self.assertTrue(lost.images.exists())
+            self.assertTrue(found.images.exists())
+
+    def test_all_items_show_in_search(self):
+        seed()
+        results = self.client.get('/api/reports/search/').json()['results']
+        self.assertEqual(len(results), 14)
+        self.assertEqual(sum(r['reportType'] == 'found' for r in results), 5)
 
     def test_owner_names_items_and_finder_describes_them(self):
         seed()
-        names = dict(ArchivedReport.objects.values_list('form_id', 'item_name'))
+        names = dict(LostReport.objects.values_list('form_id', 'item_name'))
+        names.update(FoundReport.objects.values_list('form_id', 'item_name'))
         self.assertEqual(names['L#900000101'], 'Herschel gray backpack')
         self.assertEqual(names['F#900000101'], 'Gray backpack with buckle flap')
         self.assertEqual(names['L#900000105'], 'Sony XM6 headphones')
-        self.assertFalse(ArchivedReport.objects.get(form_id='F#900000101').email)  # finder left no contact
+        self.assertFalse(FoundReport.objects.get(form_id='F#900000101').email)  # finder left no contact
 
-    def test_four_lost_items_are_still_open(self):
+    def test_four_lost_items_have_no_found_report(self):
         seed()
-        open_lost = LostReport.objects.order_by('form_id')
+        open_lost = LostReport.objects.exclude(form_id__in=[f'L#{n}' for n in PAIR_IDS]).order_by('form_id')
         self.assertEqual([r.item_name for r in open_lost], [
             'Razer Blade 14 (2025)', 'Nintendo Switch 2 Controller',
             'Apple Watch SE (dark blue)', 'iPad 10th Generation',
@@ -72,7 +91,7 @@ class SeedDemoItemsTests(TempMediaMixin, TestCase):
     def test_running_twice_adds_nothing(self):
         seed()
         self.assertIn('skipped 9', seed())
-        self.assertEqual(ArchivedReport.objects.count() + LostReport.objects.count(), 14)
+        self.assertEqual(LostReport.objects.count() + FoundReport.objects.count(), 14)
 
     def test_refuses_without_debug(self):
         with override_settings(DEBUG=False), self.assertRaises(CommandError):
@@ -81,8 +100,13 @@ class SeedDemoItemsTests(TempMediaMixin, TestCase):
 
 class ConfirmedExamplesTests(TempMediaMixin, TestCase):
 
+    def test_open_pairs_are_not_used_as_examples(self):
+        seed()
+        self.assertEqual(confirmed_examples('Electronics'), [])
+
     def test_examples_are_returned_pairs_without_personal_details(self):
         seed()
+        return_pairs()
         examples = confirmed_examples('Other')
         self.assertEqual(len(examples), 1)
         text = json.dumps(examples)
@@ -94,6 +118,7 @@ class ConfirmedExamplesTests(TempMediaMixin, TestCase):
 
     def test_only_same_category_pairs_are_used(self):
         seed()
+        return_pairs()
         clothing = confirmed_examples('Clothing')
         self.assertEqual([e['lost']['item_name'] for e in clothing], ["Wendy's Biggie beanie"])
         electronics = confirmed_examples('Electronics')
@@ -112,6 +137,7 @@ class ConfirmedExamplesTests(TempMediaMixin, TestCase):
     @patch('matching.services._call_claude', return_value='{"matches": []}')
     def test_match_endpoint_sends_examples_to_claude(self, mock_call):
         seed()
+        return_pairs()
         watch = LostReport.objects.get(form_id='L#900000108')
         FoundReport.objects.create(
             category='Electronics', item_name='Dark smartwatch', description='Scratched screen',
