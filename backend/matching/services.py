@@ -4,7 +4,7 @@ Tries Claude first. If anything goes wrong (no key, no internet, timeout,
 bad JSON) it uses the backup scorer instead. Output looks the same either way:
 
 {"source": "claude" | "fallback",
- "prompt_version": "v2",
+ "prompt_version": "v3",
  "matches": [{"form_id": "F#238832420", "score": 87, "reason": "..."}]}
 
 Field names match backend/reports/models.py.
@@ -24,7 +24,7 @@ TIMEOUT_SECONDS = 10
 MIN_SCORE_TO_SHOW = 30  # hide very weak matches
 
 
-def _call_claude(lost, found_items):
+def _call_claude(lost, found_items, examples=None):
     """Ask Claude. Returns its raw text. Raises an exception on any problem."""
     import anthropic
 
@@ -51,7 +51,7 @@ def _call_claude(lost, found_items):
         messages=[
             {
                 "role": "user",
-                "content": build_user_message(lost, found_items),
+                "content": build_user_message(lost, found_items, examples),
             }
         ],
     )
@@ -80,14 +80,15 @@ def _parse_and_check(raw_text, found_items):
     return clean
 
 
-def find_matches(lost, found_reports):
-    """lost: dict for one lost report. found_reports: list of dicts, each with 'form_id'."""
+def find_matches(lost, found_reports, examples=None):
+    """lost: dict for one lost report. found_reports: list of dicts, each with 'form_id'.
+    examples: optional confirmed past pairs to teach Claude (see examples.py)."""
     candidates = list(found_reports)[:MAX_CANDIDATES]
     if not candidates:
         return {"source": "none", "prompt_version": PROMPT_VERSION, "matches": []}
 
     try:
-        raw = _call_claude(lost, candidates)
+        raw = _call_claude(lost, candidates, examples)
         matches = _parse_and_check(raw, candidates)
         source = "claude"
     except Exception as exc:  # any failure -> backup scorer

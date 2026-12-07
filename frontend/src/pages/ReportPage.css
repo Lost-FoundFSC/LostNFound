@@ -24,3 +24,9 @@
 .report-photo img{width:100%;height:100%;object-fit:cover;display:block}
 .report-photo-remove{position:absolute;top:4px;right:4px;width:26px;height:26px;border-radius:50%;border:0;background:rgba(31,42,42,.78);color:#fff;font-size:17px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center}
 .report-photo-remove:hover,.report-photo-remove:focus-visible{background:#b42318;outline:none}
+
+/* Wraps the two columns so a saved report can be shown read-only. */
+.report-fieldset{display:contents;border:0;margin:0;padding:0;min-width:0}
+.report-fieldset:disabled input,.report-fieldset:disabled select,.report-fieldset:disabled textarea{background:#f7f8f7;color:#263838;opacity:1;cursor:default}
+.report-view-note{margin:0 0 16px}
+.report-fieldset:disabled ::placeholder{color:transparent}

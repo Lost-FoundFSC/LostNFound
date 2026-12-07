@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { INITIAL_REPORT, REPORT_CATEGORIES, REPORT_FIELDS } from '../data/reportFields'
 import './ReportPage.css'
 import { MAX_PHOTOS, PHOTO_TYPES, checkPhotos, contactRequired, validateReport } from '../utils/reportValidation'
+import API_BASE_URL from '../config/api';
+import { CAMPUS_BUILDINGS, CAMPUS_LOCATIONS, CAMPUS_OTHER_LOCATIONS } from '../data/campusLocations'
+import CampusMapPicker from '../components/CampusMapPicker'
 
-const CAMPUS_LOCATIONS = ['Campus Center', 'Greenley Library', 'Whitman Hall', 'Hale Hall', 'Lupton Hall', 'Nold Hall', 'Other / Unsure']
-const API_URL = 'http://localhost:8000/api/reports/'
+const API_URL = `${API_BASE_URL}/api/reports/`;
 
 function Field({ label, children, help, required, error, errorId, helpId }) {
   return <label className={`report-field ${error ? 'report-field--invalid' : ''}`}>
@@ -40,14 +42,37 @@ function PhotoPicker({ photos, onAdd, onRemove, error, reportType }) {
     {error && <span className="report-error" id="photos-error" role="alert">{error}</span>}
   </div>
 }
+function PhotoGallery({ images }) {
+  return <div className="report-field report-photos">
+    <span>Photos</span>
+    {images.length
+      ? <ul className="report-photo-list" aria-label="Photos on this report">
+        {images.map((image, index) => <li key={image.id ?? image.url} className="report-photo">
+          <a href={image.url} target="_blank" rel="noreferrer"><img src={image.url} alt={`Photo ${index + 1} on this report`} /></a>
+        </li>)}
+      </ul>
+      : <small>No photos on this report.</small>}
+  </div>
+}
+// In view mode, show a saved value even if it is not in today's list
+// (older reports and sample dashboard data can use other names).
+const keepOption = (value, list) => (value && !list.includes(value) ? <option value={value}>{value}</option> : null)
+
 function Section({ title, subtitle, children }) {
   return <section className="report-section"><div className="report-section-title"><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div><div className="report-section-body">{children}</div></section>
 }
 
-/** Page 4: lost/found report form. Submits to the Django backend (POST /api/reports/). */
-export default function ReportPage({ onNavigate, onSubmitted }) {
+/**
+ * Page 4: lost/found report form. Submits to the Django backend (POST /api/reports/).
+ *
+ * With `viewReport` ({ formId, statusLabel, values, images, fromBackend }) the
+ * same page shows a saved report, filled in and read-only. The My Account
+ * dashboard opens reports this way (see ReportViewPage).
+ */
+export default function ReportPage({ onNavigate, onSubmitted, viewReport }) {
+  const readOnly = Boolean(viewReport)
   const formRef = useRef(null)
-  const [values, setValues] = useState(INITIAL_REPORT)
+  const [values, setValues] = useState(() => viewReport?.values ?? INITIAL_REPORT)
   const [touched, setTouched] = useState({})             // fields the user has left after typing
   const [submitAttempted, setSubmitAttempted] = useState(false)
   const [serverErrors, setServerErrors] = useState({})   // field errors returned by the backend
@@ -81,6 +106,18 @@ export default function ReportPage({ onNavigate, onSubmitted }) {
     if (serverErrors[name]) setServerErrors(previous => ({ ...previous, [name]: undefined }))
   }
 
+  // Map pin from CampusMapPicker: { latitude, longitude, source, accuracy } or null.
+  function setPin(pin) {
+    setValues(previous => ({
+      ...previous,
+      mapLatitude: pin?.latitude ?? '',
+      mapLongitude: pin?.longitude ?? '',
+      mapSource: pin?.source ?? '',
+      mapAccuracy: pin?.accuracy ?? '',
+    }))
+    setServerErrors(previous => ({ ...previous, mapLatitude: undefined, mapLongitude: undefined, mapSource: undefined, mapAccuracy: undefined }))
+  }
+
   function leave(name) {
     if (name === 'studentId') update('studentId', values.studentId.trim().toUpperCase())
     if (String(values[name] ?? '').trim()) setTouched(previous => ({ ...previous, [name]: true }))
@@ -109,6 +146,7 @@ export default function ReportPage({ onNavigate, onSubmitted }) {
 
   async function submit(event) {
     event.preventDefault()
+    if (readOnly) return
     setSubmitAttempted(true)
     setFormMessage('')
 
@@ -168,9 +206,13 @@ export default function ReportPage({ onNavigate, onSubmitted }) {
   const needContact = contactRequired(values.reportType)
 
   return <div className="report-page">
-    <header className="report-header"><div><p className="report-kicker">FSC LOST &amp; FOUND · FRONTEND DEMO</p><h1>Lost and Found Report</h1><p>Choose whether you are reporting a lost item or a found item, then provide as much information as possible. Fields marked <span className="report-required">*</span> are required.</p></div><div className="report-header-side"><span>○ No reports submitted</span><span className="report-user">JD &nbsp; Demo user</span></div></header>
+    {readOnly
+      ? <header className="report-header"><div><p className="report-kicker">FSC LOST &amp; FOUND · MY REPORT</p><h1>Report {viewReport.formId}</h1><p>This is the form as it was submitted. It cannot be changed here.</p></div><div className="report-header-side"><span>Status: {viewReport.statusLabel || 'Unknown'}</span></div></header>
+      : <header className="report-header"><div><p className="report-kicker">FSC LOST &amp; FOUND · FRONTEND DEMO</p><h1>Lost and Found Report</h1><p>Choose whether you are reporting a lost item or a found item, then provide as much information as possible. Fields marked <span className="report-required">*</span> are required.</p></div><div className="report-header-side"><span>○ No reports submitted</span><span className="report-user">JD &nbsp; Demo user</span></div></header>}
+    {readOnly && !viewReport.fromBackend && <div className="report-info report-view-note">Showing the details saved on your dashboard (sample data). Sign in to see the full form and photos.</div>}
     {formMessage && <div className="report-form-message" role="alert">{formMessage}</div>}
-    <form ref={formRef} onSubmit={submit} className="report-grid" noValidate>
+    <form ref={formRef} onSubmit={submit} className="report-grid" noValidate aria-label={readOnly ? 'Submitted report (read-only)' : undefined}>
+      <fieldset className="report-fieldset" disabled={readOnly}>
       <div className="report-column">
         <Section title="Personal information" subtitle={needContact
           ? 'How can we contact you about this item?'
@@ -184,11 +226,13 @@ export default function ReportPage({ onNavigate, onSubmitted }) {
             : '🔒 If you leave contact details, only Campus Security can see them. You can skip them if you have already handed the item in.'}</div>
         </Section>
         <Section title="Item details" subtitle="Give identifying details that can help match the item.">
-          <Field label="Category" required {...fieldProps('category')}><select {...inputProps('category')} required><option value="">Select category</option>{REPORT_CATEGORIES.map(category => <option key={category} value={category}>{category}</option>)}</select></Field>
+          <Field label="Category" required {...fieldProps('category')}><select {...inputProps('category')} required><option value="">Select category</option>{keepOption(values.category, REPORT_CATEGORIES)}{REPORT_CATEGORIES.map(category => <option key={category} value={category}>{category}</option>)}</select></Field>
           <Field label="Item name" required {...fieldProps('itemName')}><input {...inputProps('itemName')} placeholder="e.g. Black umbrella, blue backpack" maxLength={120} required /></Field>
           <Field label="Description" required {...fieldProps('description')}><textarea {...inputProps('description')} rows={5} maxLength={1500} placeholder="Color, brand, distinctive marks, contents, etc." required /></Field>
           <Field label="Estimated value (USD)" {...fieldProps('estimatedValue')}><input {...inputProps('estimatedValue')} type="number" min="0" max="1000000" step="0.01" placeholder="Optional" /></Field>
-          <PhotoPicker photos={photos} onAdd={addPhotos} onRemove={removePhoto} error={photoError} reportType={values.reportType} />
+          {readOnly
+            ? <PhotoGallery images={viewReport.images || []} />
+            : <PhotoPicker photos={photos} onAdd={addPhotos} onRemove={removePhoto} error={photoError} reportType={values.reportType} />}
         </Section>
       </div>
       <div className="report-column">
@@ -196,13 +240,17 @@ export default function ReportPage({ onNavigate, onSubmitted }) {
           <Field label="Report type" required><select {...inputProps('reportType')} required><option value="lost">Lost item</option><option value="found">Found item</option></select></Field>
           <div className="report-choice-hint">{values.reportType === 'lost' ? 'I lost something and would like help finding it.' : 'I found something and want to help return it.'}</div>
         </Section>
-        <Section title="Time and location" subtitle="Tell us when and where you last saw the item. If you're not sure, a best guess is fine, or leave it blank.">
-          <Field label={values.reportType === 'lost' ? 'Date last seen' : 'Date found'} help="Optional. An estimate is OK." helpId="incidentDate-help" {...fieldProps('incidentDate')}><input {...inputProps('incidentDate', 'incidentDate-help')} type="date" max={new Date().toLocaleDateString('en-CA')} /></Field>
-          <Field label="Approximate time" {...fieldProps('incidentTime')}><input {...inputProps('incidentTime')} type="time" /></Field>
-          <Field label="Campus location" help="Optional. Pick the closest building, or Other / Unsure." helpId="campusLocation-help" {...fieldProps('campusLocation')}><select {...inputProps('campusLocation', 'campusLocation-help')}><option value="">Select campus location</option>{CAMPUS_LOCATIONS.map(location => <option value={location} key={location}>{location}</option>)}</select></Field>
+        <Section title="Time and location" subtitle="Tell us when and where you last saw the item. The date and time tell Campus Security how recent the report is; if you're not sure, a best guess is fine.">
+          <Field label={values.reportType === 'lost' ? 'Date last seen' : 'Date found'} required help="A best guess is OK." helpId="incidentDate-help" {...fieldProps('incidentDate')}><input {...inputProps('incidentDate', 'incidentDate-help')} type="date" max={new Date().toLocaleDateString('en-CA')} required /></Field>
+          <Field label="Approximate time" required help="A best guess is OK." helpId="incidentTime-help" {...fieldProps('incidentTime')}><input {...inputProps('incidentTime', 'incidentTime-help')} type="time" required /></Field>
+          <Field label="Campus location" help="Optional. Pick the closest building or area, or Other / Unsure." helpId="campusLocation-help" {...fieldProps('campusLocation')}><select {...inputProps('campusLocation', 'campusLocation-help')}><option value="">Select campus location</option>{keepOption(values.campusLocation, CAMPUS_LOCATIONS)}
+            <optgroup label="Buildings">{CAMPUS_BUILDINGS.map(location => <option value={location} key={location}>{location}</option>)}</optgroup>
+            <optgroup label="Outdoor and other areas">{CAMPUS_OTHER_LOCATIONS.map(location => <option value={location} key={location}>{location}</option>)}</optgroup>
+          </select></Field>
         </Section>
-        <Section title="Approximate location" subtitle="Use the map area as a reference and describe where the item was lost or found.">
-          <div className="report-map" aria-label="Campus map placeholder; map integration has not been added"><div className="report-map-mark">⌖</div><strong>Farmingdale State College</strong><span>Campus map preview</span><small>Map integration pending — this is not a verified map or selected location.</small></div>
+        <Section title="Approximate location" subtitle="Optional. Tap the campus map where the item was lost or found, or use your device's location, then describe the spot.">
+          <CampusMapPicker readOnly={readOnly} latitude={values.mapLatitude} longitude={values.mapLongitude} source={values.mapSource} accuracy={values.mapAccuracy}
+            onChange={setPin} error={errorFor('mapLatitude') || errorFor('mapLongitude') || errorFor('mapSource') || errorFor('mapAccuracy')} />
           <div className="report-location-readout"><strong>Selected area</strong><span>{values.campusLocation || 'Not specified'}</span></div>
           <div className="report-info">ⓘ Add landmarks, building entrances, room numbers, or nearby locations to help identify the area. Do not include sensitive personal information.</div>
           <Field label="Describe the exact location" {...fieldProps('locationDetails')}><textarea {...inputProps('locationDetails')} rows={4} placeholder="e.g. Near the entrance to the library" maxLength={1000} /></Field>
@@ -211,9 +259,10 @@ export default function ReportPage({ onNavigate, onSubmitted }) {
           <p className="report-liability">FSC Lost &amp; Found cannot guarantee recovery or return of lost items. Item condition and descriptions cannot be guaranteed. This draft notice requires institutional/legal approval before production use.</p>
           <label className={`report-check ${liabilityError ? 'report-check--invalid' : ''}`}><input type="checkbox" name={REPORT_FIELDS.liabilityAccepted} checked={values.liabilityAccepted} onChange={e => update('liabilityAccepted', e.target.checked)} aria-invalid={liabilityError ? true : undefined} aria-describedby={liabilityError ? 'liabilityAccepted-error' : undefined} required /><span>I acknowledge the notice above.<span className="report-required" aria-hidden="true"> *</span></span></label>
           {liabilityError && <span className="report-error" id="liabilityAccepted-error" role="alert">{liabilityError}</span>}
-          <button className="report-submit" type="submit" disabled={sending}>{sending ? 'Submitting…' : <>Submit report <span aria-hidden="true">→</span></>}</button>
+          {!readOnly && <button className="report-submit" type="submit" disabled={sending}>{sending ? 'Submitting…' : <>Submit report <span aria-hidden="true">→</span></>}</button>}
           </Section>
       </div>
+      </fieldset>
     </form>
     {onNavigate && <button type="button" className="report-back" onClick={() => onNavigate('my-account')}>← Back to My Account</button>}
   </div>

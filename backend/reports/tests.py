@@ -36,7 +36,7 @@ def payload(**overrides):
         'description': 'Scratch on lid',
         'estimatedValue': '',
         'incidentDate': timezone.localdate().isoformat(),
-        'incidentTime': '',
+        'incidentTime': '14:30',
         'campusLocation': 'Greenley Library',
         'locationDetails': '2nd floor',
         'liabilityAccepted': True,
@@ -152,6 +152,31 @@ class FormIdTests(TestCase):
 
 class SubmitReportTests(TempMediaMixin, APITestCase):
     url = reverse('report-submit')
+    @override_settings(PUBLIC_DEMO_MODE=True)
+    def test_public_demo_blocks_report_submissions(self):
+        response = self.client.post(
+            self.url,
+            payload(),
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertIn('temporarily disabled', response.data['detail'])
+        self.assertEqual(LostReport.objects.count(), 0)
+        self.assertEqual(FoundReport.objects.count(), 0)
+
+    @override_settings(PUBLIC_DEMO_MODE=False)
+    def test_normal_mode_allows_report_submissions(self):
+        response = self.client.post(
+            self.url,
+            payload(),
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(LostReport.objects.count(), 1)
+
+
 
     def test_lost_report_gets_L_form_id(self):
         response = self.client.post(self.url, payload(), format='json')
@@ -242,7 +267,6 @@ class SubmitReportTests(TempMediaMixin, APITestCase):
         response = self.client.post(self.url, payload(), format='json')
         report = LostReport.objects.get(form_id=response.data['formId'])
         self.assertIsNone(report.estimated_value)
-        self.assertIsNone(report.incident_time)
 
     def test_invalid_report_type_rejected(self):
         response = self.client.post(self.url, payload(reportType='stolen'), format='json')
@@ -254,19 +278,24 @@ class SubmitReportTests(TempMediaMixin, APITestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn('incidentDate', response.data)
 
-    def test_date_and_location_optional(self):
+    def test_location_optional(self):
         response = self.client.post(
-            self.url, payload(incidentDate='', campusLocation=''), format='json')
+            self.url, payload(campusLocation=''), format='json')
         self.assertEqual(response.status_code, 201, response.data)
         report = LostReport.objects.get(form_id=response.data['formId'])
-        self.assertIsNone(report.incident_date)
         self.assertEqual(report.campus_location, '')
 
-    def test_date_and_location_can_be_left_out(self):
+    def test_location_can_be_left_out(self):
         data = payload()
-        del data['incidentDate'], data['campusLocation']
+        del data['campusLocation']
         response = self.client.post(self.url, data, format='json')
         self.assertEqual(response.status_code, 201, response.data)
+
+    def test_date_and_time_required(self):
+        for blank in ({'incidentDate': ''}, {'incidentTime': ''}):
+            response = self.client.post(self.url, payload(**blank), format='json')
+            self.assertEqual(response.status_code, 400)
+            self.assertIn(next(iter(blank)), response.data)
 
     def test_liability_must_be_accepted(self):
         response = self.client.post(self.url, payload(liabilityAccepted=False), format='json')
@@ -384,7 +413,7 @@ class ImageUploadTests(TempMediaMixin, UsersMixin, APITestCase):
         form_id = self.submit([make_photo()], reportType='found').data['formId']
         url = reverse('report-image', args=[form_id, FoundReportImage.objects.get().id])
         self.assertIn(self.client.get(url).status_code, (401, 403))
-        self.client.force_authenticate(self.student)
+        self.client.force_authenticate(self.other_student)  # not the person who submitted it
         self.assertEqual(self.client.get(url).status_code, 403)
 
     def test_photo_must_belong_to_report(self):
@@ -438,10 +467,9 @@ class ProgressTests(TempMediaMixin, UsersMixin, APITestCase):
         self.assertFalse(data['isActive'])
         self.assertIsNotNone(data['archiveSemester'])
 
-    def test_progress_without_date_or_location(self):
-        form_id = self.submit(incidentDate='', campusLocation='').data['formId']
+    def test_progress_without_location(self):
+        form_id = self.submit(campusLocation='').data['formId']
         data = self.progress(form_id).data
-        self.assertIsNone(data['incidentDate'])
         self.assertEqual(data['campusLocation'], '')
 
     def test_unknown_form_id_404(self):
@@ -648,11 +676,11 @@ class SecurityAndArchiveTests(TempMediaMixin, UsersMixin, APITestCase):
         photo = self.client.get(response.data['images'][0]['url'])
         self.assertEqual(photo.status_code, 200)
 
-    def test_report_without_date_or_location_archives(self):
-        form_id = self.submit(incidentDate='', campusLocation='').data['formId']
+    def test_report_without_location_archives(self):
+        form_id = self.submit(campusLocation='').data['formId']
         response = self.set_status(form_id, 'returned')
         self.assertEqual(response.status_code, 200)
-        self.assertIsNone(response.data['incidentDate'])
+        self.assertEqual(response.data['campusLocation'], '')
 
     def test_closed_and_cancelled_also_archive(self):
         other = self.submit(reportType='found').data['formId']
@@ -928,6 +956,7 @@ class PublicReportSearchTests(APITestCase):
         allowed_fields = {
             'formId',
             'reportType',
+            'status',
             'itemName',
             'category',
             'campusLocation',
@@ -980,7 +1009,7 @@ class PublicReportSearchTests(APITestCase):
         self.assertNotIn('Closed Backpack', names)
         self.assertIn('Found Headphones', names)
 
-    def test_search_only_includes_current_semester_reports_with_dates(self):
+    def test_search_limits_dated_lost_reports_to_current_semester(self):
         today = timezone.localdate()
         if today.month <= 5:
             semester_start = today.replace(month=1, day=1)
@@ -994,22 +1023,151 @@ class PublicReportSearchTests(APITestCase):
             payload(itemName='Current term item', incidentDate=today.isoformat()),
             format='json',
         )
+        self.assertEqual(current.status_code, 201, current.data)
         self.client.post(
             reverse('report-submit'),
             payload(itemName='Older term item', incidentDate=(semester_start - timedelta(days=1)).isoformat()),
             format='json',
         )
-        self.client.post(
-            reverse('report-submit'),
-            payload(itemName='Undated item', incidentDate=''),
-            format='json',
+        undated = LostReport.objects.create(
+            item_name='Undated item',
+            category='Electronics',
+            description='Legacy report with no incident date',
+            incident_date=None,
         )
 
         response = self.client.get(reverse('public-report-search'))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data['semester'], semester_for(today))
+        report_ids = {report['formId'] for report in response.data['results']}
+        self.assertEqual(report_ids, {current.data['formId'], undated.form_id})
         self.assertEqual(
-            [report['formId'] for report in response.data['results']],
-            [current.data['formId']],
+            {report['status'] for report in response.data['results']},
+            {'reported'},
         )
-        self.assertEqual(response.data['results'][0]['status'], 'reported')
+
+
+from .models import ItemClaim, ClaimStatus
+
+
+class ItemClaimTests(APITestCase):
+
+    def setUp(self):
+        cache.clear()
+
+        self.user = get_user_model().objects.create_user(
+            username='claim_test_user',
+            password='TestPassword123!'
+        )
+
+        self.client.post(
+            reverse('report-submit'),
+            payload(
+                reportType='found',
+                itemName='Black Headphones'
+            ),
+            format='json'
+        )
+
+        self.client.post(
+            reverse('report-submit'),
+            payload(
+                reportType='lost',
+                itemName='Blue Backpack'
+            ),
+            format='json'
+        )
+
+        self.found = FoundReport.objects.get()
+        self.lost = LostReport.objects.get()
+
+        self.claim_url = reverse(
+            'submit-item-claim',
+            args=[self.found.form_id.replace('#', '')]
+        )
+
+        self.proof = {
+            'ownership_proof': 'There is a small scratch on the left side.'
+        }
+
+    def test_unauthenticated_claim_rejected(self):
+        response = self.client.post(
+            self.claim_url, self.proof, format='json'
+        )
+        self.assertIn(response.status_code, [401, 403])
+        self.assertEqual(ItemClaim.objects.count(), 0)
+
+    def test_authenticated_claim_accepted(self):
+        self.client.force_authenticate(user=self.user)
+
+        response = self.client.post(
+            self.claim_url, self.proof, format='json'
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(ItemClaim.objects.count(), 1)
+
+        claim = ItemClaim.objects.get()
+        self.assertEqual(claim.claimant, self.user)
+        self.assertEqual(claim.report_form_id, self.found.form_id)
+        self.assertEqual(claim.status, ClaimStatus.PENDING)
+
+    def test_lost_item_claim_rejected(self):
+        self.client.force_authenticate(user=self.user)
+
+        url = reverse(
+            'submit-item-claim',
+            args=[self.lost.form_id.replace('#', '')]
+        )
+
+        response = self.client.post(
+            url, self.proof, format='json'
+        )
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(ItemClaim.objects.count(), 0)
+
+    def test_duplicate_claim_rejected(self):
+        self.client.force_authenticate(user=self.user)
+
+        first = self.client.post(
+            self.claim_url, self.proof, format='json'
+        )
+
+        second = self.client.post(
+            self.claim_url, self.proof, format='json'
+        )
+
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(second.status_code, 400)
+        self.assertEqual(ItemClaim.objects.count(), 1)
+
+    def test_insufficient_ownership_proof_rejected(self):
+        self.client.force_authenticate(user=self.user)
+
+        response = self.client.post(
+            self.claim_url,
+            {'ownership_proof': 'Mine'},
+            format='json'
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(ItemClaim.objects.count(), 0)
+
+    def test_claimant_cannot_approve_own_claim(self):
+        self.client.force_authenticate(user=self.user)
+
+        response = self.client.post(
+            self.claim_url,
+            {
+                **self.proof,
+                'status': 'approved'
+            },
+            format='json'
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(
+            ItemClaim.objects.get().status,
+            ClaimStatus.PENDING
+        )

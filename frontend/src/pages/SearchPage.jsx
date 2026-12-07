@@ -1,10 +1,11 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import './SearchPage.css'
+import API_BASE_URL from '../config/api';
 
-const API_URL = 'http://localhost:8000/api/reports/search/'
+const API_URL = `${API_BASE_URL}/api/reports/search/`;
 
-export default function SearchPage({ onNavigate }) {
+export default function SearchPage({ onViewItem }) {
   const [reports, setReports] = useState([])
   const [semester, setSemester] = useState('')
   const [query, setQuery] = useState('')
@@ -68,7 +69,10 @@ export default function SearchPage({ onNavigate }) {
     <div className="search-page">
       <header className="search-header">
         <h1>Search Lost & Found</h1>
-        <p>Browse open items reported during {semester || 'the current semester'}.</p>
+        <p>
+          Browse open found reports and lost reports from {semester || 'the current semester'}.
+          Lost reports without a date are also listed.
+        </p>
       </header>
 
       <section className="search-controls">
@@ -116,7 +120,7 @@ export default function SearchPage({ onNavigate }) {
                 <button
                   type="button"
                   className="search-card-link"
-                  onClick={() => onNavigate?.('item', report.formId)}
+                  onClick={() => onViewItem?.(report)}
                   aria-label={`View ${report.itemName} report`}
                 >
                   <h2>{report.itemName}</h2>
@@ -129,6 +133,13 @@ export default function SearchPage({ onNavigate }) {
                 <p className="search-report-id">
                   Report ID: {report.formId}
                 </p>
+                <button
+                  type="button"
+                  className="view-item-button"
+                  onClick={() => onViewItem(report)}
+                >
+                  View Item Details
+                </button>
               </article>
             ))}
           </div>

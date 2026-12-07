@@ -166,3 +166,27 @@
     flex: 1;
   }
 }
+
+.view-item-button {
+  display: block;
+  width: 100%;
+  margin-top: 16px;
+  padding: 10px 16px;
+  background-color: #216044;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.view-item-button:hover {
+  background-color: #174630;
+}
+
+.view-item-button:focus-visible {
+  outline: 2px solid #216044;
+  outline-offset: 3px;
+}

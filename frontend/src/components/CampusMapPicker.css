@@ -1,0 +1,24 @@
+.campus-map{display:grid;gap:12px;min-width:0}
+.campus-map-canvas-wrap{position:relative;border:1px solid #cddbd3;border-radius:10px;overflow:hidden;background:#e0e9e4}
+.campus-map-canvas{width:100%;height:300px}
+.campus-map-loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;color:#435b50;background:linear-gradient(130deg,#e0e9e4,#eff3ec 55%,#d8e4e0)}
+.campus-map-fallback{background:linear-gradient(130deg,#e0e9e4,#eff3ec 55%,#d8e4e0);border:1px solid #cddbd3;min-height:200px;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;text-align:center;padding:18px;color:#435b50}
+.campus-map-fallback-mark{font-size:32px;color:#5db38e}
+.campus-map-fallback span{font-size:13px}
+.campus-map-fallback small{max-width:320px;color:#667f71;font-size:11px;line-height:1.5}
+.campus-map-actions{display:flex;gap:10px;flex-wrap:wrap}
+.campus-map-button{display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border:1.5px solid #5db38e;border-radius:8px;background:#f4faf7;color:#2f6b52;font-size:13px;font-weight:650;cursor:pointer}
+.campus-map-button:hover{background:#e8f4ee}
+.campus-map-button:focus-visible{outline:3px solid #5db38e55;outline-offset:2px}
+.campus-map-button:disabled{opacity:.6;cursor:wait}
+.campus-map-button--quiet{border-color:#dce3df;background:#fff;color:#4f5f59}
+.campus-map-readout{display:flex;gap:12px;justify-content:space-between;align-items:center;background:#f7f8f7;border:1px solid #e4e9e6;border-radius:8px;padding:12px 14px;font-size:12px}
+.campus-map-readout span{color:#63736c;text-align:right;overflow-wrap:anywhere}
+.campus-map-status{margin:0;font-size:12px;color:#4a6960;line-height:1.5}
+.campus-map-status:empty{display:none}
+.campus-map--invalid .campus-map-canvas-wrap,.campus-map--invalid .campus-map-fallback{border-color:#d92d20}
+@media(max-width:600px){.campus-map-canvas{height:240px}.campus-map-fallback{min-height:170px}}
+.campus-map-canvas{position:relative;z-index:0}
+.campus-map-pin{background:none;border:0}
+.campus-map-pin span{display:block;width:26px;height:26px;border-radius:50% 50% 50% 0;background:#d92d20;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);transform:rotate(-45deg)}
+.campus-map-pin:focus-visible span{outline:3px solid #5db38e;outline-offset:2px}

@@ -6,61 +6,93 @@ import HomePage from './pages/HomePage'
 import SignInPage from './pages/SignInPage'
 import PlaceholderPage from './pages/PlaceholderPage'
 import AccountPage from "./pages/AccountPage";
+import MyReportPage from './pages/MyReportPage'
 import './styles/tokens.css'
 import './App.css'
 import ReportPage from './pages/ReportPage'
 import ReportConfirmationPage from './pages/ReportConfirmationPage'
+import ReportViewPage from './pages/ReportViewPage'
 import LogoutPage from './pages/LogoutPage'
 import PossibleMatchesPage from './pages/PossibleMatchesPage'
 import SearchPage from './pages/SearchPage'
-import ItemPage from './pages/ItemPage'
+import ItemDetailsPage from './pages/ItemDetailsPage'
+import SecurityDashboardPage from './pages/SecurityDashboardPage'
+import SecurityReportPage from './pages/SecurityReportPage'
+import SecurityClaimPage from './pages/SecurityClaimPage'
 import { addLostReportId, readLostReportIds } from './utils/sessionReports'
+import API_BASE_URL from './config/api'
 
 const knownPages = new Set([
   ...NAV_ITEMS.map(item => item.key),
   'report-confirmation',
   'logout',
   'possible-matches',
-  'item',
+  'report-view',
+  'my-report',
+  'item-details',
+  'security-dashboard',
+  'security-report',
+  'security-claim',
 ])
-
-function readRoute() {
-  const [candidate, itemId] = window.location.hash.replace(/^#\/?/, '').split('/')
-  const page = knownPages.has(candidate) ? candidate : 'home'
-  const itemMatch = page === 'item' && itemId?.match(/^([LFlf])#?(\d{9})$/)
-  return {
-    page,
-    formId: itemMatch ? `${itemMatch[1].toUpperCase()}#${itemMatch[2]}` : '',
-  }
+function readPage() {
+  const candidate = window.location.hash.replace(/^#\/?/, '')
+  return knownPages.has(candidate) ? candidate : 'home'
 }
 
 export default function App() {
-  const [route, setRoute] = useState(readRoute)
-  const activePage = route.page
+  const [activePage, setActivePage] = useState(readPage)
   const [menuOpen, setMenuOpen] = useState(() => window.innerWidth >= 800)
   // Backend reply for the last submitted report ({ formId, reportType, ... }).
   const [submittedReport, setSubmittedReport] = useState(null)
   const [lostReportFormIds, setLostReportFormIds] = useState(readLostReportIds)
+  // Report picked on the My Account dashboard, and the one whose form is shown.
+  const [myReport, setMyReport] = useState(null)
+  const [viewedReport, setViewedReport] = useState(null)
+  const [selectedItem, setSelectedItem] = useState(null)
+  const [selectedSecurityReport, setSelectedSecurityReport] = useState(null)
+  const [selectedSecurityClaim, setSelectedSecurityClaim] = useState(null)
+  const [session, setSession] = useState(null)
 
   useEffect(() => {
-    function syncHash() { setRoute(readRoute()) }
+    function syncHash() { setActivePage(readPage()) }
     window.addEventListener('hashchange', syncHash)
     return () => window.removeEventListener('hashchange', syncHash)
   }, [])
 
-  function navigate(page, itemFormId) {
-    if (page === 'item') {
-      const match = typeof itemFormId === 'string' && itemFormId.trim().match(/^([LFlf])#?(\d{9})$/)
-      if (!match) return
-      const formId = `${match[1].toUpperCase()}#${match[2]}`
-      window.location.hash = `/item/${formId.replace('#', '')}`
-      setRoute({ page: 'item', formId })
-    } else {
-      if (!knownPages.has(page)) return
-      window.location.hash = `/${page}`
-      setRoute({ page, formId: '' })
+  useEffect(() => {
+    const controller = new AbortController()
+
+    async function loadSession() {
+      try {
+        const response = await fetch(`${API_BASE_URL}/api/auth/session/`, {
+          credentials: 'include',
+          signal: controller.signal,
+        })
+
+        if (!response.ok) throw new Error('Unable to retrieve session.')
+
+        const data = await response.json()
+        setSession(data.authenticated ? data : null)
+      } catch (error) {
+        if (error.name !== 'AbortError') setSession(null)
+      }
     }
+
+    loadSession()
+
+    return () => controller.abort()
+  }, [activePage])
+
+  function navigate(page) {
+    if (!knownPages.has(page)) return
+    window.location.hash = `/${page}`
+    setActivePage(page)
     if (window.innerWidth < 800) setMenuOpen(false)
+  }
+
+  function viewItem(report) {
+    setSelectedItem(report)
+    navigate('item-details')
   }
 
   function recordSubmission(submission) {
@@ -70,12 +102,37 @@ export default function App() {
     setLostReportFormIds(addLostReportId(lostReportFormIds, submission.formId))
   }
 
+  function openMyReport(report) {
+    setMyReport(report)
+    navigate('my-report')
+  }
+
+  function openReport(report) {
+    setViewedReport(report)
+    navigate('report-view')
+  }
+
   function viewPotentialMatches() {
     navigate('possible-matches')
   }
+  function openSecurityReport(report) {
+    setSelectedSecurityReport(report)
+    navigate('security-report')
+}
+
+function openSecurityClaim(claim) {
+    setSelectedSecurityClaim(claim)
+    navigate('security-claim')
+}
 
   return <div className={`app-shell ${menuOpen ? 'app-shell--sidebar-open' : ''}`}>
-    <Sidebar open={menuOpen} onNavigate={navigate} activePage={activePage} onClose={() => setMenuOpen(false)} />
+    <Sidebar
+      open={menuOpen}
+      onNavigate={navigate}
+      activePage={activePage}
+      onClose={() => setMenuOpen(false)}
+      session={session}
+/>
     <main className="main-area">
       <button className="menu-toggle" aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'} aria-expanded={menuOpen} aria-controls="app-navigation" onClick={() => setMenuOpen(current => !current)}><Icon name={menuOpen ? 'close' : 'menu'} size={24}/></button>
       {activePage === 'home' ? (
@@ -83,13 +140,38 @@ export default function App() {
 ) : activePage === 'sign-in' ? (
   <SignInPage onNavigate={navigate} />
 ) : activePage === 'my-account' ? (
-  <AccountPage onNavigate={navigate} />
+  <AccountPage onNavigate={navigate} onOpenReport={openMyReport} />
+) : activePage === 'my-report' ? (
+  <MyReportPage report={myReport} onNavigate={navigate} onViewForm={openReport} />
 ) : activePage === 'search' ? (
-  <SearchPage onNavigate={navigate} />
-) : activePage === 'item' ? (
-  <ItemPage key={route.formId} formId={route.formId} onNavigate={navigate} />
+  <SearchPage onViewItem={viewItem} />
+) : activePage === 'item-details' ? (
+  <ItemDetailsPage
+    key={selectedItem?.formId}
+    report={selectedItem}
+    session={session}
+    onNavigate={navigate}
+  />
+) : activePage === 'security-dashboard' ? (
+  <SecurityDashboardPage
+    onOpenReport={openSecurityReport}
+    onOpenClaim={openSecurityClaim}
+  />
+) : activePage === 'security-report' ? (
+  <SecurityReportPage
+    report={selectedSecurityReport}
+    onNavigate={navigate}
+  />
+) : activePage === 'security-claim' ? (
+  <SecurityClaimPage
+    claim={selectedSecurityClaim}
+    onNavigate={navigate}
+    onOpenReport={openSecurityReport}
+  />
 ) : activePage === 'forms' ? (
   <ReportPage onNavigate={navigate} onSubmitted={recordSubmission} />
+) : activePage === 'report-view' ? (
+  <ReportViewPage report={viewedReport} onNavigate={navigate} />
 ) : activePage === 'report-confirmation' ? (
   <ReportConfirmationPage onNavigate={navigate} onViewMatches={viewPotentialMatches} submission={submittedReport} />
 

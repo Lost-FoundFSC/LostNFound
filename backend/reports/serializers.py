@@ -4,12 +4,32 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework import serializers
 
-from .models import ArchivedReport, FoundReport, LostReport, ReportStatus
+from .archive import can_student_cancel
+from .locations import CAMPUS_LOCATIONS, MAX_GPS_ACCURACY_METERS, is_on_campus
+from .models import (
+    ArchivedReport, CancelReason, FoundReport, LostReport, MapPinSource, ReportStatus,
+)
 
 # Same rule as frontend/src/auth/fscEmail.js: the letter R followed by 8 digits.
 RAM_ID_PATTERN = re.compile(r'^R\d{8}$')
 
 STATUS_LABELS = dict(ReportStatus.choices)
+
+# Case-insensitive lookup so 'greenley library' is saved as 'Greenley Library'.
+_LOCATIONS_BY_KEY = {location.casefold(): location for location in CAMPUS_LOCATIONS}
+
+
+def image_links(report, request=None):
+    """Links to a report's photos. The photo view checks who may open them."""
+    images = []
+    for image in report.images.all():
+        url = reverse('report-image', args=[report.form_id, image.pk])
+        images.append({
+            'id': image.pk,
+            'url': request.build_absolute_uri(url) if request else url,
+            'uploadedAt': image.uploaded_at,
+        })
+    return images
 
 
 class ReportSerializer(serializers.ModelSerializer):
@@ -31,11 +51,17 @@ class ReportSerializer(serializers.ModelSerializer):
         source='estimated_value', max_digits=9, decimal_places=2,
         min_value=0, required=False, allow_null=True,
     )
+    # Date and time are required so Campus Security knows how recent the
+    # report is. A best guess is fine.
     incidentDate = serializers.DateField(
-        source='incident_date', required=False, allow_null=True,
+        source='incident_date',
+        error_messages={'required': 'Enter the date (a best guess is OK).',
+                        'null': 'Enter the date (a best guess is OK).'},
     )
     incidentTime = serializers.TimeField(
-        source='incident_time', required=False, allow_null=True,
+        source='incident_time',
+        error_messages={'required': 'Enter the approximate time.',
+                        'null': 'Enter the approximate time.'},
     )
     campusLocation = serializers.CharField(
         source='campus_location', max_length=100, required=False, allow_blank=True,
@@ -43,7 +69,7 @@ class ReportSerializer(serializers.ModelSerializer):
     locationDetails = serializers.CharField(
         source='location_details', max_length=1000, required=False, allow_blank=True,
     )
-    # Map pin (future campus map feature). Optional; send both or neither.
+    # Map pin from the campus map or device GPS. Optional; send both or neither.
     mapLatitude = serializers.DecimalField(
         source='map_latitude', max_digits=9, decimal_places=6,
         min_value=-90, max_value=90, required=False, allow_null=True,
@@ -53,6 +79,14 @@ class ReportSerializer(serializers.ModelSerializer):
         source='map_longitude', max_digits=9, decimal_places=6,
         min_value=-180, max_value=180, required=False, allow_null=True,
         coerce_to_string=False,
+    )
+    mapSource = serializers.ChoiceField(
+        source='map_source', choices=MapPinSource.choices,
+        required=False, allow_blank=True,
+    )
+    mapAccuracy = serializers.IntegerField(
+        source='map_accuracy_m', min_value=0, max_value=MAX_GPS_ACCURACY_METERS,
+        required=False, allow_null=True,
     )
     liabilityAccepted = serializers.BooleanField(source='liability_accepted')
     status = serializers.CharField(read_only=True)
@@ -68,7 +102,7 @@ class ReportSerializer(serializers.ModelSerializer):
             'formId', 'reportType', 'fullName', 'email', 'studentId', 'phone',
             'category', 'itemName', 'description', 'estimatedValue',
             'incidentDate', 'incidentTime', 'campusLocation', 'locationDetails',
-            'mapLatitude', 'mapLongitude', 'liabilityAccepted', 'status', 'isActive', 'createdAt',
+            'mapLatitude', 'mapLongitude', 'mapSource', 'mapAccuracy', 'liabilityAccepted', 'status', 'isActive', 'createdAt',
             'completedAt', 'archiveSemester', 'matchedFormId', 'images',
         ]
 
@@ -77,22 +111,14 @@ class ReportSerializer(serializers.ModelSerializer):
         # Photos are handled separately in the view, so only text fields are kept.
         data = {key: data.get(key) for key in data if key != 'images'}
         # The HTML form sends '' for empty optional number/time inputs.
-        for key in ('estimatedValue', 'incidentDate', 'incidentTime', 'mapLatitude', 'mapLongitude'):
+        for key in ('estimatedValue', 'incidentDate', 'incidentTime',
+                    'mapLatitude', 'mapLongitude', 'mapAccuracy'):
             if data.get(key) == '':
                 data[key] = None
         return super().to_internal_value(data)
 
     def get_images(self, report):
-        request = self.context.get('request')
-        images = []
-        for image in report.images.all():
-            url = reverse('report-image', args=[report.form_id, image.pk])
-            images.append({
-                'id': image.pk,
-                'url': request.build_absolute_uri(url) if request else url,
-                'uploadedAt': image.uploaded_at,
-            })
-        return images
+        return image_links(report, self.context.get('request'))
 
     def validate(self, attrs):
         has_latitude = attrs.get('map_latitude') is not None
@@ -101,7 +127,31 @@ class ReportSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 {'mapLatitude': ['Send both mapLatitude and mapLongitude, or neither.']}
             )
+        if not has_latitude:
+            # No pin: nothing to describe.
+            attrs['map_source'] = ''
+            attrs['map_accuracy_m'] = None
+            return attrs
+        if not is_on_campus(attrs['map_latitude'], attrs['map_longitude']):
+            raise serializers.ValidationError(
+                {'mapLatitude': ['The map pin must be on the Farmingdale State College campus.']}
+            )
+        if not attrs.get('map_source'):
+            attrs['map_source'] = MapPinSource.MAP
+        if attrs['map_source'] != MapPinSource.GPS:
+            attrs['map_accuracy_m'] = None  # accuracy only applies to GPS readings
         return attrs
+
+    def validate_campusLocation(self, value):
+        value = value.strip()
+        if not value:
+            return ''
+        location = _LOCATIONS_BY_KEY.get(value.casefold())
+        if location is None:
+            raise serializers.ValidationError(
+                'Choose a campus location from the list, or Other / Unsure.'
+            )
+        return location
 
     def validate_phone(self, value):
         if not value.strip():
@@ -153,8 +203,13 @@ class FoundReportSerializer(ReportSerializer):
 
 
 class ArchivedReportSerializer(ReportSerializer):
+    cancelReason = serializers.CharField(source='cancel_reason', read_only=True)
+    cancelReasonLabel = serializers.CharField(source='get_cancel_reason_display', read_only=True)
+    cancelNote = serializers.CharField(source='cancel_note', read_only=True)
+
     class Meta(ReportSerializer.Meta):
         model = ArchivedReport
+        fields = ReportSerializer.Meta.fields + ['cancelReason', 'cancelReasonLabel', 'cancelNote']
 
 
 def full_report_data(report, request):
@@ -191,6 +246,33 @@ class ProgressSerializer(serializers.Serializer):
         return STATUS_LABELS.get(report.status, report.status)
 
 
+class OwnReportSerializer(ProgressSerializer):
+    """A signed-in student's own report on their dashboard: progress plus the
+    photos they attached. Never used for other people's reports."""
+
+    images = serializers.SerializerMethodField()
+    description = serializers.CharField()
+    canCancel = serializers.SerializerMethodField()
+    cancelReasonLabel = serializers.SerializerMethodField()
+
+    def get_images(self, report):
+        return image_links(report, self.context.get('request'))
+
+    def get_canCancel(self, report):
+        return can_student_cancel(report)
+
+    def get_cancelReasonLabel(self, report):
+        reason = getattr(report, 'cancel_reason', '')
+        return CancelReason(reason).label if reason else ''
+
+
+class CancelReportSerializer(serializers.Serializer):
+    """A student cancelling their own report from the dashboard."""
+
+    reason = serializers.ChoiceField(choices=CancelReason.choices)
+    note = serializers.CharField(max_length=500, required=False, allow_blank=True, trim_whitespace=True)
+
+
 class PotentialMatchSerializer(serializers.ModelSerializer):
     """Public item details used to compare a lost report with found reports."""
 
@@ -220,3 +302,117 @@ class StatusUpdateSerializer(serializers.Serializer):
         if not attrs:
             raise serializers.ValidationError('Send a status, a matchedFormId, or both.')
         return attrs
+
+
+from .models import ItemClaim
+
+
+class ItemClaimSerializer(serializers.ModelSerializer):
+    ownership_proof = serializers.CharField(
+        max_length=1500,
+        min_length=10,
+        trim_whitespace=True,
+    )
+
+    class Meta:
+        model = ItemClaim
+        fields = [
+            'id',
+            'report_form_id',
+            'ownership_proof',
+            'status',
+            'created_at',
+        ]
+
+        read_only_fields = [
+            'id',
+            'report_form_id',
+            'status',
+            'created_at',
+        ]
+
+
+class SecurityClaimSerializer(serializers.ModelSerializer):
+    claimant_username = serializers.CharField(
+        source='claimant.username',
+        read_only=True,
+    )
+
+    claimant_email = serializers.EmailField(
+        source='claimant.email',
+        read_only=True,
+    )
+
+    class Meta:
+        model = ItemClaim
+        fields = [
+            'id',
+            'report_form_id',
+            'claimant_username',
+            'claimant_email',
+            'ownership_proof',
+            'status',
+            'security_notes',
+            'created_at',
+            'updated_at',
+        ]
+
+        read_only_fields = [
+            'id',
+            'report_form_id',
+            'claimant_username',
+            'claimant_email',
+            'ownership_proof',
+            'created_at',
+            'updated_at',
+        ]
+
+    def validate_status(self, value):
+        if value not in ['approved', 'rejected']:
+            raise serializers.ValidationError(
+                'Select approved or rejected.'
+            )
+        return value
+
+
+        class SecurityClaimSerializer(serializers.ModelSerializer):
+         claimant_username = serializers.CharField(
+            source='claimant.username',
+            read_only=True,
+    )
+
+    claimant_email = serializers.EmailField(
+        source='claimant.email',
+        read_only=True,
+    )
+
+    class Meta:
+        model = ItemClaim
+        fields = [
+            'id',
+            'report_form_id',
+            'claimant_username',
+            'claimant_email',
+            'ownership_proof',
+            'status',
+            'security_notes',
+            'created_at',
+            'updated_at',
+        ]
+
+        read_only_fields = [
+            'id',
+            'report_form_id',
+            'claimant_username',
+            'claimant_email',
+            'ownership_proof',
+            'created_at',
+            'updated_at',
+        ]
+
+    def validate_status(self, value):
+        if value not in ['approved', 'rejected']:
+            raise serializers.ValidationError(
+                'Select approved or rejected.'
+            )
+        return value

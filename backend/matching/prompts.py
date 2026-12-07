@@ -5,7 +5,7 @@ Field names match backend/reports/models.py (Matthew's schema):
   incident_date, incident_time, campus_location, location_details
 """
 
-PROMPT_VERSION = "v2"
+PROMPT_VERSION = "v3"
 
 SYSTEM_PROMPT = """You are the matching engine for a college lost-and-found.
 You compare ONE lost item report against a list of found item reports and score
@@ -26,17 +26,35 @@ Rules:
   proof.
 - Give a short reason (one sentence) for every score.
 - Only use form_id values that appear in the found items list. Never invent one.
+- You may be given CONFIRMED PAST MATCHES: lost and found reports that Campus
+  Security verified were the same item, from the same category as the lost
+  report. Learn from them how finders describe
+  items: owners name the brand and model, finders usually describe only what
+  they see (colour, shape, logos, wear). Never return those past reports as
+  matches; they are examples only.
 
 Reply with ONLY JSON in exactly this shape, no other text:
 {"matches": [{"form_id": "<F#123456789>", "score": <int 0-100>, "reason": "<one sentence>"}]}
 """
 
 
-def build_user_message(lost, found_items):
-    """Turn the lost report + candidate found reports into the message text."""
+def build_user_message(lost, found_items, examples=None):
+    """Turn the lost report + candidate found reports into the message text.
+
+    examples: optional confirmed past pairs (matching/examples.py), shown
+    first so Claude can learn how finders describe items.
+    """
     import json
+    message = ""
+    if examples:
+        message += (
+            "CONFIRMED PAST MATCHES (examples only, already returned):\n"
+            + json.dumps(examples, default=str, indent=2)
+            + "\n\n"
+        )
     return (
-        "LOST ITEM REPORT:\n"
+        message
+        + "LOST ITEM REPORT:\n"
         + json.dumps(lost, default=str, indent=2)
         + "\n\nFOUND ITEMS:\n"
         + json.dumps(found_items, default=str, indent=2)

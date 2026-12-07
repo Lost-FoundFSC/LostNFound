@@ -23,9 +23,17 @@ class FormIdConverter:
 register_converter(FormIdConverter, 'form_id')
 
 urlpatterns = [
+    path('claims/', views.security_claim_list, name='security-claim-list'),
+    path('claims/<int:claim_id>/', views.security_claim_detail, name='security-claim-detail'),
+    path('<form_id:form_id>/claim/', views.submit_item_claim, name='submit-item-claim'),
     # Students
     path('', views.submit_report, name='report-submit'),
     path('mine/', views.my_reports, name='my-reports'),
+    path('mine/account/', views.my_account, name='my-account'),
+    path('mine/<form_id:form_id>/', views.my_report_detail, name='my-report-detail'),
+    path('mine/<form_id:form_id>/matches/', views.MyReportMatches.as_view(), name='my-report-matches'),
+    path('mine/<form_id:form_id>/cancel/', views.cancel_my_report, name='my-report-cancel'),
+    path('locations/', views.campus_locations, name='campus-locations'),
     path('progress/<form_id:form_id>/', views.ReportProgress.as_view(), name='report-progress'),
     path('<form_id:form_id>/matches/', views.PotentialMatches.as_view(), name='potential-matches'),
     # Campus Security

@@ -6,7 +6,7 @@ from django.utils.html import format_html
 from .archive import MatchError, change_status, check_match, match_reports, unmatch_report
 from .models import (
     ArchivedReport, ArchivedReportImage, FoundReport, FoundReportImage,
-    LostReport, LostReportImage, ReportStatus,
+    LostReport, LostReportImage, RejectedSubmission, ReportStatus,
 )
 
 
@@ -96,8 +96,18 @@ class ReportAdmin(admin.ModelAdmin):
     list_filter = ('status', 'category', 'campus_location')
     search_fields = ('form_id', 'matched_form_id', 'item_name', 'description',
                      'location_details', 'full_name', 'email', 'student_id')
-    readonly_fields = ('form_id', 'status', 'created_at', 'updated_at')
+    readonly_fields = ('form_id', 'status', 'map_link', 'created_at', 'updated_at')
     actions = OPEN_ACTIONS
+
+    @admin.display(description='Map pin')
+    def map_link(self, report):
+        if report.map_latitude is None or report.map_longitude is None:
+            return 'No pin'
+        url = f'https://www.google.com/maps/search/?api=1&query={report.map_latitude},{report.map_longitude}'
+        label = report.get_map_source_display() or 'Pin'
+        if report.map_accuracy_m is not None:
+            label += f' (±{report.map_accuracy_m} m)'
+        return format_html('<a href="{}" target="_blank" rel="noopener">{} – open in Google Maps</a>', url, label)
 
     def get_fields(self, request, obj=None):
         # Show the form ID and the match box at the top of the page.
@@ -135,6 +145,67 @@ class ArchivedReportAdmin(ReportAdmin):
                     'matched_form_id', 'archive_semester', 'completed_at')
     list_filter = ('report_type', 'status', 'archive_semester', 'category')
     readonly_fields = ('form_id', 'report_type', 'status', 'completed_at',
-                       'archive_semester', 'created_at', 'updated_at')
+                       'archive_semester', 'map_link', 'created_at', 'updated_at')
     inlines = [ArchivedReportImageInline]
     actions = ARCHIVE_ACTIONS
+
+
+
+# ---------------------------------------------------- rejected submissions
+
+@admin.register(RejectedSubmission)
+class RejectedSubmissionAdmin(admin.ModelAdmin):
+    """Form submissions the backend refused, with the fields as filled in."""
+
+    list_display = ('received_at', 'reason', 'report_type', 'email', 'reviewed')
+    list_filter = ('reason', 'reviewed', 'received_at')
+    search_fields = ('email', 'security_notes', 'submitted_data')
+    readonly_fields = ('received_at', 'reason', 'report_type', 'email', 'failed_fields', 'submitted_data')
+    fields = readonly_fields + ('reviewed', 'security_notes')
+
+    def has_add_permission(self, request):
+        return False
+
+from .models import ItemClaim
+from .permissions import is_campus_security
+
+
+@admin.register(ItemClaim)
+class ItemClaimAdmin(admin.ModelAdmin):
+    list_display = (
+        'report_form_id',
+        'claimant',
+        'status',
+        'created_at',
+    )
+
+    list_filter = ('status', 'created_at')
+
+    search_fields = (
+        'report_form_id',
+        'claimant__username',
+        'claimant__email',
+    )
+
+    readonly_fields = (
+        'report_form_id',
+        'claimant',
+        'ownership_proof',
+        'created_at',
+        'updated_at',
+    )
+
+    def has_module_permission(self, request):
+        return is_campus_security(request.user)
+
+    def has_view_permission(self, request, obj=None):
+        return is_campus_security(request.user)
+
+    def has_change_permission(self, request, obj=None):
+        return is_campus_security(request.user)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
