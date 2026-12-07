@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ItemDetailsPage from './ItemDetailsPage'
 
@@ -80,5 +80,89 @@ describe('ItemDetailsPage', () => {
 
     unmount()
     await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith('blob:security-photo'))
+  })
+
+    it('lets a student link an eligible lost report when submitting a claim', async () => {
+    fetch.mockImplementation((url, options) => {
+      if (url.endsWith('/api/reports/mine/')) {
+        return Promise.resolve(response([
+          {
+            formId: 'L#111111111',
+            reportType: 'lost',
+            itemName: 'Black wallet',
+            category: 'Wallets & IDs',
+            status: 'reported',
+            matchedFormId: '',
+          },
+          {
+            formId: 'L#222222222',
+            reportType: 'lost',
+            itemName: 'Already matched wallet',
+            category: 'Wallets & IDs',
+            status: 'reported',
+            matchedFormId: 'F#999999999',
+          },
+          {
+            formId: 'L#333333333',
+            reportType: 'lost',
+            itemName: 'Blue headphones',
+            category: 'Electronics',
+            status: 'reported',
+            matchedFormId: '',
+          },
+        ]))
+      }
+
+      if (url.endsWith('/claim/') && options?.method === 'POST') {
+        return Promise.resolve(response({ id: 1 }, 201))
+      }
+
+      return Promise.resolve(response({ detail: 'Forbidden' }, 403))
+    })
+
+    render(
+      <ItemDetailsPage
+        report={report}
+        session={{ authenticated: true, role: 'student' }}
+        onNavigate={vi.fn()}
+      />
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Claim Item' }))
+
+    const dropdown = screen.getByLabelText(
+      'Link one of your lost reports (optional)'
+    )
+
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: /L#111111111/ }))
+        .toBeInTheDocument()
+    })
+
+    expect(screen.queryByRole('option', { name: /L#222222222/ }))
+      .not.toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: /L#333333333/ }))
+      .not.toBeInTheDocument()
+
+    fireEvent.change(dropdown, { target: { value: 'L#111111111' } })
+
+    fireEvent.change(screen.getByLabelText(/describe identifying features/i), {
+      target: { value: 'It has a distinctive scratch on the back.' },
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /submit claim/i }))
+
+    await waitFor(() => {
+      const claimRequest = fetch.mock.calls.find(
+        ([url, options]) =>
+          url.endsWith('/claim/') && options?.method === 'POST'
+      )
+
+      expect(claimRequest).toBeDefined()
+      expect(JSON.parse(claimRequest[1].body)).toEqual({
+        ownership_proof: 'It has a distinctive scratch on the back.',
+        lost_report_form_id: 'L#111111111',
+      })
+    })
   })
 })

@@ -250,6 +250,8 @@ class OwnReportSerializer(ProgressSerializer):
     """A signed-in student's own report on their dashboard: progress plus the
     photos they attached. Never used for other people's reports."""
 
+    matchedFormId = serializers.CharField(source='matched_form_id', read_only=True)
+
     images = serializers.SerializerMethodField()
     description = serializers.CharField()
     canCancel = serializers.SerializerMethodField()
@@ -314,11 +316,50 @@ class ItemClaimSerializer(serializers.ModelSerializer):
         trim_whitespace=True,
     )
 
+    def validate_lost_report_form_id(self, value):
+        from .models import LostReport, normalize_form_id
+        from .permissions import is_report_owner
+
+        if not value:
+            return ''
+
+        form_id = normalize_form_id(value)
+        report = LostReport.objects.filter(form_id=form_id).first()
+
+        if report is None:
+            raise serializers.ValidationError(
+                'Select a valid active lost report.'
+            )
+
+        if not is_report_owner(self.context['request'].user, report):
+            raise serializers.ValidationError(
+                'You can only link your own lost reports.'
+            )
+
+        if report.status not in ['reported', 'possible_match']:
+            raise serializers.ValidationError(
+                'Select an active lost report.'
+            )
+
+        found_report = self.context.get('found_report')
+        if found_report and report.category != found_report.category:
+            raise serializers.ValidationError(
+                'The lost and found reports must have the same category.'
+            )
+
+        if report.matched_form_id:
+            raise serializers.ValidationError(
+                'This lost report is already matched.'
+            )
+
+        return form_id
+
     class Meta:
         model = ItemClaim
         fields = [
             'id',
             'report_form_id',
+            'lost_report_form_id',
             'ownership_proof',
             'status',
             'created_at',
@@ -348,6 +389,7 @@ class SecurityClaimSerializer(serializers.ModelSerializer):
         fields = [
             'id',
             'report_form_id',
+            'lost_report_form_id',
             'claimant_username',
             'claimant_email',
             'ownership_proof',
@@ -360,49 +402,7 @@ class SecurityClaimSerializer(serializers.ModelSerializer):
         read_only_fields = [
             'id',
             'report_form_id',
-            'claimant_username',
-            'claimant_email',
-            'ownership_proof',
-            'created_at',
-            'updated_at',
-        ]
-
-    def validate_status(self, value):
-        if value not in ['approved', 'rejected']:
-            raise serializers.ValidationError(
-                'Select approved or rejected.'
-            )
-        return value
-
-
-        class SecurityClaimSerializer(serializers.ModelSerializer):
-         claimant_username = serializers.CharField(
-            source='claimant.username',
-            read_only=True,
-    )
-
-    claimant_email = serializers.EmailField(
-        source='claimant.email',
-        read_only=True,
-    )
-
-    class Meta:
-        model = ItemClaim
-        fields = [
-            'id',
-            'report_form_id',
-            'claimant_username',
-            'claimant_email',
-            'ownership_proof',
-            'status',
-            'security_notes',
-            'created_at',
-            'updated_at',
-        ]
-
-        read_only_fields = [
-            'id',
-            'report_form_id',
+            'lost_report_form_id',
             'claimant_username',
             'claimant_email',
             'ownership_proof',

@@ -213,6 +213,21 @@ export default function SecurityClaimPage({
             <article className="security-record">
               <h3>Claim Information</h3>
               <p>Report ID: {details.report_form_id}</p>
+              <p>
+                <strong>Linked Lost Report:</strong>{' '}
+                {details.lost_report_form_id || 'None selected'}
+              </p>
+
+              {details.lost_report_form_id && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onOpenReport({ formId: details.lost_report_form_id })
+                  }
+                >
+                  Open Linked Lost Report
+                </button>
+              )}
               <p>Student: {details.claimant_username}</p>
               <p>Email: {details.claimant_email}</p>
               <p>Status: {details.status}</p>
