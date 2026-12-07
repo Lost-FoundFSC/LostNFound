@@ -19,6 +19,7 @@ from django.contrib import admin
 from django.urls import include, path
 
 from .views import health_check
+from . import auth_views
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -27,5 +28,11 @@ urlpatterns = [
     # Temporary browser login for testing the API until real sign-in exists.
     path('api-auth/', include('rest_framework.urls')),
     path('api/', include('matching.urls')),
+   
+   # Authentication endpoints
+    path('api/auth/csrf/', auth_views.csrf_token),
+    path('api/auth/login/', auth_views.login_view),
+    path('api/auth/logout/', auth_views.logout_view),
+    path('api/auth/me/', auth_views.current_user),
 ]
 
