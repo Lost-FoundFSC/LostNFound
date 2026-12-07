@@ -19,8 +19,25 @@
 .confirmation-next { align-self: stretch; display: flex; text-align: left; align-items: flex-start; gap: 16px; padding: 0 1px; }
 .confirmation-next-icon { flex: 0 0 40px; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: #f4f6f5; color: #5db38e; }
 .confirmation-next h3 { margin: 0 0 6px; font-size: 16px; font-weight: 650; }
+.confirmation-matching { align-self: stretch; display: flex; flex-direction: column; gap: 16px; padding: 18px; border: 1px solid #e3e7e5; border-radius: 12px; background: #f8faf9; text-align: left; }
+.confirmation-matching-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.confirmation-matching-heading h3 { margin: 0 0 6px; font-size: 16px; font-weight: 650; }
+.confirmation-matching-heading p, .confirmation-matching-status, .confirmation-matching-empty, .confirmation-matching-disclaimer, .confirmation-found-note { margin: 0; color: #6b7775; font-size: 13px; line-height: 1.6; }
+.confirmation-matching-results { display: flex; flex-direction: column; gap: 12px; }
+.confirmation-matching-error { margin: 0; padding: 12px; border-radius: 8px; background: #fff1ef; color: #8d3028; font-size: 13px; line-height: 1.5; }
+.confirmation-match-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.confirmation-match { display: flex; align-items: flex-start; gap: 14px; padding: 14px; border: 1px solid #e3e7e5; border-radius: 8px; background: #fff; }
+.confirmation-match-score { display: flex; flex: 0 0 76px; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border-radius: 8px; background: #e8f4ee; color: #317d62; text-align: center; }
+.confirmation-match-score strong { font-size: 18px; }
+.confirmation-match-score span { font-size: 10px; }
+.confirmation-match-copy { min-width: 0; }
+.confirmation-match-copy strong { font-size: 13px; overflow-wrap: anywhere; }
+.confirmation-match-copy p { margin: 5px 0 0; color: #6b7775; font-size: 13px; line-height: 1.5; }
+.confirmation-matching-disclaimer { font-size: 12px; }
+.confirmation-found-note { align-self: stretch; padding: 14px; border-radius: 8px; background: #f8faf9; text-align: left; }
 .confirmation-actions { border-top: 1px solid #e3e7e5; padding-top: 23px; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 12px; width: 100%; }
 .confirmation-button { border-radius: 8px; font: inherit; font-size: 13px; font-weight: 550; padding: 12px 22px; min-height: 48px; cursor: pointer; transition: background .2s ease, transform .2s ease; }
+.confirmation-button:disabled { cursor: wait; opacity: .7; }
 .confirmation-button:focus-visible { outline: 3px solid #317d62; outline-offset: 3px; }
 .confirmation-button--primary { background: #5db38e; color: #fff; border: 1px solid #5db38e; }
 .confirmation-button--primary:hover { background: #459b76; }
@@ -29,5 +46,5 @@
 .confirmation-disclaimer { margin: 16px 0 22px; font-size: 13px; color: #6b7775; line-height: 1.5; }
 .confirmation-brand { display: block; max-width: min(230px,65%); width: 100%; height: auto; object-fit: contain; margin: 0 auto; }
 @media (max-width: 720px) { .confirmation-page { padding: 20px 14px 26px; } .confirmation-page-heading-actions { width: 100%; } .confirmation-center { margin-top: 28px; } .confirmation-card { padding: 22px 14px; gap: 20px; } }
-@media (max-width: 430px) { .confirmation-page-heading-actions { gap: 6px; } .confirmation-notification,.confirmation-demo-user { font-size: 11px; padding: 7px; } .confirmation-actions { flex-direction: column; } .confirmation-button { width: 100%; } }
+@media (max-width: 430px) { .confirmation-page-heading-actions { gap: 6px; } .confirmation-notification,.confirmation-demo-user { font-size: 11px; padding: 7px; } .confirmation-actions { flex-direction: column; } .confirmation-button { width: 100%; } .confirmation-matching-heading { flex-direction: column; } .confirmation-match { gap: 10px; padding: 10px; } .confirmation-match-score { flex-basis: 62px; } }
 @media (prefers-reduced-motion: reduce) { .confirmation-button { transition: none; } }

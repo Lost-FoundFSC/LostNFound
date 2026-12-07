@@ -1,5 +1,7 @@
 from django.db import transaction
 from django.http import FileResponse, Http404
+from django.db.models import Q
+from django.utils import timezone
 from rest_framework import generics, permissions, status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.exceptions import ParseError, PermissionDenied, ValidationError
@@ -21,6 +23,7 @@ from .locations import CAMPUS_BOUNDS, CAMPUS_BUILDINGS, CAMPUS_OTHER_LOCATIONS
 from .models import (
     CANCEL_REASONS_BY_TYPE, OPEN_STATUSES, ArchivedReport, FoundReport,
     FoundReportImage, LostReport, LostReportImage, RejectionReason, ReportType,
+    semester_for,
 )
 from .matching import calculate_match_score
 from .permissions import IsCampusSecurity, is_campus_security, is_report_owner
@@ -303,16 +306,27 @@ def cancel_my_report(request, form_id):
 @api_view(['GET'])
 @permission_classes([permissions.AllowAny])
 def public_report_search(request):
-    """Return limited, non-contact report details for public browsing."""
+    """Return public reports, limiting dated lost reports to the current semester."""
     results = []
+    today = timezone.localdate()
+    if today.month <= 5:
+        semester_start = today.replace(month=1, day=1)
+    elif today.month <= 8:
+        semester_start = today.replace(month=6, day=1)
+    else:
+        semester_start = today.replace(month=9, day=1)
 
     for report_type, model in (
         ('lost', LostReport),
         ('found', FoundReport),
     ):
-        reports = model.objects.filter(
-            status__in=OPEN_STATUSES
-        ).order_by('-created_at')[:50]
+        reports = model.objects.filter(status__in=OPEN_STATUSES)
+        if report_type == 'lost':
+            reports = reports.filter(
+                Q(incident_date__gte=semester_start)
+                | Q(incident_date__isnull=True)
+            )
+        reports = reports.order_by('-created_at')[:50]
 
         for report in reports:
             results.append({
@@ -331,7 +345,7 @@ def public_report_search(request):
         reverse=True
     )
 
-    return Response({'results': results})
+    return Response({'results': results, 'semester': semester_for(today)})
 
 
 def _status_filter(request):

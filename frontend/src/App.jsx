@@ -60,35 +60,28 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-  const controller = new AbortController()
+    const controller = new AbortController()
 
-  async function loadSession() {
-    try {
-      const response = await fetch(
-        `${API_BASE_URL}/api/auth/session/`,
-        {
+    async function loadSession() {
+      try {
+        const response = await fetch(`${API_BASE_URL}/api/auth/session/`, {
           credentials: 'include',
           signal: controller.signal,
-        }
-      )
+        })
 
-      if (!response.ok) {
-        throw new Error('Unable to retrieve session.')
-      }
+        if (!response.ok) throw new Error('Unable to retrieve session.')
 
-      const data = await response.json()
-      setSession(data.authenticated ? data : null)
-    } catch (error) {
-      if (error.name !== 'AbortError') {
-        setSession(null)
+        const data = await response.json()
+        setSession(data.authenticated ? data : null)
+      } catch (error) {
+        if (error.name !== 'AbortError') setSession(null)
       }
     }
-  }
 
-  loadSession()
+    loadSession()
 
-  return () => controller.abort()
-}, [activePage])
+    return () => controller.abort()
+  }, [activePage])
 
   function navigate(page) {
     if (!knownPages.has(page)) return
@@ -98,9 +91,9 @@ export default function App() {
   }
 
   function viewItem(report) {
-  setSelectedItem(report)
-  navigate('item-details')
-}
+    setSelectedItem(report)
+    navigate('item-details')
+  }
 
   function recordSubmission(submission) {
     setSubmittedReport(submission)
@@ -154,7 +147,9 @@ function openSecurityClaim(claim) {
   <SearchPage onViewItem={viewItem} />
 ) : activePage === 'item-details' ? (
   <ItemDetailsPage
+    key={selectedItem?.formId}
     report={selectedItem}
+    session={session}
     onNavigate={navigate}
   />
 ) : activePage === 'security-dashboard' ? (

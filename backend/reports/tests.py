@@ -961,6 +961,7 @@ class PublicReportSearchTests(APITestCase):
             'category',
             'campusLocation',
             'incidentDate',
+            'status',
         }
 
         for item in results:
@@ -1007,6 +1008,44 @@ class PublicReportSearchTests(APITestCase):
 
         self.assertNotIn('Closed Backpack', names)
         self.assertIn('Found Headphones', names)
+
+    def test_search_limits_dated_lost_reports_to_current_semester(self):
+        today = timezone.localdate()
+        if today.month <= 5:
+            semester_start = today.replace(month=1, day=1)
+        elif today.month <= 8:
+            semester_start = today.replace(month=6, day=1)
+        else:
+            semester_start = today.replace(month=9, day=1)
+
+        current = self.client.post(
+            reverse('report-submit'),
+            payload(itemName='Current term item', incidentDate=today.isoformat()),
+            format='json',
+        )
+        self.assertEqual(current.status_code, 201, current.data)
+        self.client.post(
+            reverse('report-submit'),
+            payload(itemName='Older term item', incidentDate=(semester_start - timedelta(days=1)).isoformat()),
+            format='json',
+        )
+        undated = LostReport.objects.create(
+            item_name='Undated item',
+            category='Electronics',
+            description='Legacy report with no incident date',
+            incident_date=None,
+        )
+
+        response = self.client.get(reverse('public-report-search'))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['semester'], semester_for(today))
+        report_ids = {report['formId'] for report in response.data['results']}
+        self.assertEqual(report_ids, {current.data['formId'], undated.form_id})
+        self.assertEqual(
+            {report['status'] for report in response.data['results']},
+            {'reported'},
+        )
+
 
 from .models import ItemClaim, ClaimStatus
 
@@ -1131,4 +1170,4 @@ class ItemClaimTests(APITestCase):
         self.assertEqual(
             ItemClaim.objects.get().status,
             ClaimStatus.PENDING
-        )   
+        )

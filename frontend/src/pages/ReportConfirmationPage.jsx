@@ -1,4 +1,20 @@
+import { useEffect, useState } from 'react'
+import API_BASE_URL from '../config/api'
 import './ReportConfirmationPage.css'
+
+const MATCH_API_URL = `${API_BASE_URL}/api/match/`
+
+function matchingStatus(source) {
+  if (source === 'claude') return 'Claude AI compared this report with open found-item reports.'
+  if (source === 'fallback') return "Claude wasn't available, so the backup scorer compared this report with open found-item reports."
+  return 'There are no open found-item reports available to compare yet.'
+}
+
+function noMatchesMessage(source) {
+  if (source === 'claude') return 'Claude did not find any likely matches.'
+  if (source === 'fallback') return "Claude couldn't complete the check. The backup scorer ran and found no likely matches."
+  return 'No found-item reports are available to compare yet.'
+}
 
 /**
  * Page 5 — report confirmation.
@@ -11,9 +27,73 @@ import './ReportConfirmationPage.css'
 export default function ReportConfirmationPage({ onNavigate, onViewMatches, submission }) {
   const formId = submission?.formId
   const isReal = Boolean(formId)
+  const isLostReport = isReal && submission?.reportType === 'lost'
   const typeLabel = submission?.reportType === 'found' ? 'found item' : 'lost item'
   const photoCount = submission?.imageCount ?? 0
   const photoNote = photoCount ? ` with ${photoCount} photo${photoCount === 1 ? '' : 's'}` : ''
+  const [matchAttempt, setMatchAttempt] = useState(0)
+  const [matchResult, setMatchResult] = useState(null)
+  const [matchError, setMatchError] = useState('')
+  const [matching, setMatching] = useState(false)
+
+  useEffect(() => {
+    if (!isLostReport) return undefined
+
+    const controller = new AbortController()
+    async function checkMatches() {
+      setMatching(true)
+      setMatchError('')
+      setMatchResult(null)
+
+      try {
+        const response = await fetch(MATCH_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ form_id: formId }),
+          signal: controller.signal,
+        })
+
+        let data
+        try {
+          data = await response.json()
+        } catch (error) {
+          if (error instanceof SyntaxError) {
+            throw new Error('The matching service returned an unreadable response.', { cause: error })
+          }
+          throw error
+        }
+
+        if (!response.ok) {
+          throw new Error(data.error || data.detail || 'Unable to check for possible matches.')
+        }
+        if (!Array.isArray(data.matches) || !['claude', 'fallback', 'none'].includes(data.source)) {
+          throw new Error('The matching service returned an unexpected response.')
+        }
+
+        const matches = data.matches
+          .filter(match => match && typeof match.form_id === 'string'
+            && typeof match.score === 'number' && Number.isFinite(match.score)
+            && match.score >= 0 && match.score <= 100)
+          .map(match => ({
+            formId: match.form_id,
+            score: Math.round(match.score),
+            reason: typeof match.reason === 'string' ? match.reason : '',
+          }))
+        setMatchResult({ source: data.source, matches })
+      } catch (error) {
+        if (error.name !== 'AbortError') {
+          setMatchError(error instanceof TypeError
+            ? 'Unable to connect to the matching service. Check your connection and try again.'
+            : error.message || 'Unable to check for possible matches.')
+        }
+      } finally {
+        if (!controller.signal.aborted) setMatching(false)
+      }
+    }
+
+    checkMatches()
+    return () => controller.abort()
+  }, [formId, isLostReport, matchAttempt])
 
   return (
     <section className="confirmation-page" aria-labelledby="confirmation-title">
@@ -80,8 +160,62 @@ export default function ReportConfirmationPage({ onNavigate, onViewMatches, subm
             </div>
           </div>
 
+          {isLostReport && (
+            <section className="confirmation-matching" aria-labelledby="confirmation-matching-title">
+              <div className="confirmation-matching-heading">
+                <div>
+                  <h3 id="confirmation-matching-title">Potential found-item matches</h3>
+                  <p>Your report ID is saved with the details you submitted for Campus Security to review.</p>
+                </div>
+                <button
+                  type="button"
+                  className="confirmation-button confirmation-button--secondary"
+                  onClick={() => setMatchAttempt(attempt => attempt + 1)}
+                  disabled={matching}
+                >
+                  {matching ? 'Checking…' : matchResult ? 'Check again' : 'Check matches'}
+                </button>
+              </div>
+
+              {matching && <p className="confirmation-matching-status" role="status">Comparing your report with found-item reports…</p>}
+              {matchError && <p className="confirmation-matching-error" role="alert">{matchError}</p>}
+              {matchResult && (
+                <div className="confirmation-matching-results">
+                  <p className="confirmation-matching-status">{matchingStatus(matchResult.source)}</p>
+                  {matchResult.matches.length ? (
+                    <>
+                      <ul className="confirmation-match-list">
+                        {matchResult.matches.map(match => (
+                          <li className="confirmation-match" key={match.formId}>
+                            <div className="confirmation-match-score">
+                              <strong>{match.score}%</strong>
+                              <span>comparison score</span>
+                            </div>
+                            <div className="confirmation-match-copy">
+                              <strong>Found report {match.formId}</strong>
+                              <p>{match.reason || 'The matching service did not provide an explanation.'}</p>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                      <p className="confirmation-matching-disclaimer">Scores are comparisons, not probabilities or proof of ownership. Campus Security must verify a match.</p>
+                    </>
+                  ) : (
+                    <p className="confirmation-matching-empty">{noMatchesMessage(matchResult.source)}</p>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
+
+          {isReal && submission?.reportType === 'found' && (
+            <p className="confirmation-found-note">
+              Your report ID is saved with the details you submitted. Campus Security can use it to review the found item and coordinate follow-up.
+            </p>
+          )}
+
           <div className="confirmation-actions">
-            {isReal && submission?.reportType === 'lost' && <button type="button" className="confirmation-button confirmation-button--primary" onClick={() => onViewMatches?.(formId)}>View potential matches</button>}
+            {isLostReport && <button type="button" className="confirmation-button confirmation-button--primary" onClick={() => onViewMatches?.(formId)}>View all potential matches</button>}
             <button type="button" className="confirmation-button confirmation-button--primary" onClick={() => onNavigate?.('home')}>Return to home</button>
             <button type="button" className="confirmation-button confirmation-button--secondary" onClick={() => onNavigate?.('forms')}>Submit another report</button>
           </div>

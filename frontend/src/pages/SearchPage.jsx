@@ -7,6 +7,7 @@ const API_URL = `${API_BASE_URL}/api/reports/search/`;
 
 export default function SearchPage({ onViewItem }) {
   const [reports, setReports] = useState([])
+  const [semester, setSemester] = useState('')
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('all')
   const [loading, setLoading] = useState(true)
@@ -32,6 +33,7 @@ export default function SearchPage({ onViewItem }) {
         }
 
         setReports(data.results)
+        setSemester(data.semester || '')
       } catch (err) {
         if (err.name !== 'AbortError') {
           setError('Reports could not be loaded. Please try again.')
@@ -67,7 +69,10 @@ export default function SearchPage({ onViewItem }) {
     <div className="search-page">
       <header className="search-header">
         <h1>Search Lost & Found</h1>
-        <p>Browse items reported lost or found on campus.</p>
+        <p>
+          Browse open found reports and lost reports from {semester || 'the current semester'}.
+          Lost reports without a date are also listed.
+        </p>
       </header>
 
       <section className="search-controls">
@@ -112,11 +117,19 @@ export default function SearchPage({ onViewItem }) {
                   {report.reportType === 'lost' ? 'Lost' : 'Found'}
                 </span>
 
-                <h2>{report.itemName}</h2>
+                <button
+                  type="button"
+                  className="search-card-link"
+                  onClick={() => onViewItem?.(report)}
+                  aria-label={`View ${report.itemName} report`}
+                >
+                  <h2>{report.itemName}</h2>
+                </button>
 
                 <p><strong>Category:</strong> {report.category}</p>
                 <p><strong>Location:</strong> {report.campusLocation}</p>
-                <p><strong>Date:</strong> {report.incidentDate}</p>
+                <p><strong>Date:</strong> {report.incidentDate || 'Not specified'}</p>
+                <p><strong>Report status:</strong> {report.status?.replaceAll('_', ' ') || 'Open'}</p>
                 <p className="search-report-id">
                   Report ID: {report.formId}
                 </p>
@@ -124,8 +137,8 @@ export default function SearchPage({ onViewItem }) {
                   type="button"
                   className="view-item-button"
                   onClick={() => onViewItem(report)}
-  >
-                 View Item Details
+                >
+                  View Item Details
                 </button>
               </article>
             ))}
