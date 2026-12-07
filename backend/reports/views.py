@@ -1,5 +1,5 @@
 from django.db import transaction
-from django.http import FileResponse, Http404
+from django.http import FileResponse, Http404, request
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework import generics, permissions, status
@@ -500,7 +500,14 @@ def submit_item_claim(request, form_id):
             status=status.HTTP_404_NOT_FOUND,
         )
 
-    serializer = ItemClaimSerializer(data=request.data)
+    serializer = ItemClaimSerializer(
+    data=request.data,
+    context={
+        'request': request,
+        'found_report': report,
+    },
+)
+    
     serializer.is_valid(raise_exception=True)
 
     try:

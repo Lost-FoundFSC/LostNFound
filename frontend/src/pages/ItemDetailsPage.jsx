@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
 import API_BASE_URL from '../config/api'
 import './ItemDetailsPage.css'
+import { loadMyReports } from '../utils/accountApi'
 
 export default function ItemDetailsPage({ report, session, onNavigate }) {
   const [showClaimForm, setShowClaimForm] = useState(false)
   const [ownershipProof, setOwnershipProof] = useState('')
+  const [lostReports, setLostReports] = useState([])
+  const [selectedLostReport, setSelectedLostReport] = useState('')
   const [message, setMessage] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [submitted, setSubmitted] = useState(false)
@@ -44,6 +47,40 @@ export default function ItemDetailsPage({ report, session, onNavigate }) {
     loadSecurityDetails()
     return () => controller.abort()
   }, [report?.formId])
+
+  useEffect(() => {
+    if (!session?.authenticated || session?.role === 'campusSecurity') {
+      return
+    }
+
+    let cancelled = false
+
+    async function fetchLostReports() {
+      try {
+        const reports = await loadMyReports(fetch)
+
+        if (!cancelled) {
+          setLostReports(
+            reports.filter(
+              (item) =>
+                item.reportType === 'lost' &&
+                ['reported', 'possible_match'].includes(item.status) &&
+                item.category === report?.category &&
+                !item.matchedFormId
+            )
+          )
+        }
+    } catch {
+      if (!cancelled) setLostReports([])
+    }
+    }
+
+    fetchLostReports()
+
+    return () => {
+      cancelled = true
+    }
+  }, [session?.authenticated, session?.role, report?.category])
 
   useEffect(() => {
     const images = securityReport?.images || []
@@ -131,6 +168,7 @@ export default function ItemDetailsPage({ report, session, onNavigate }) {
           },
           body: JSON.stringify({
             ownership_proof: ownershipProof,
+            lost_report_form_id: selectedLostReport,
           }),
         }
       )
@@ -303,6 +341,22 @@ export default function ItemDetailsPage({ report, session, onNavigate }) {
                   required
                 />
 
+                <label htmlFor="lost-report-select">
+                  Link one of your lost reports (optional)
+                </label>
+
+                <select
+                  id="lost-report-select"
+                  value={selectedLostReport}
+                  onChange={(event) => setSelectedLostReport(event.target.value)}
+                >
+                  <option value="">No lost report selected</option>
+                  {lostReports.map((item) => (
+                    <option key={item.formId} value={item.formId}>
+                      {item.formId} — {item.itemName}
+                    </option>
+                  ))}
+                </select>
                 <button
                   type="submit"
                   className="claim-item-button"

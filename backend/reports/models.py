@@ -333,6 +333,11 @@ class ClaimStatus(models.TextChoices):
 
 class ItemClaim(models.Model):
     report_form_id = models.CharField(max_length=11)
+    
+    lost_report_form_id = models.CharField(
+    max_length=11,
+    blank=True,
+)
 
     claimant = models.ForeignKey(
         'auth.User',
