@@ -19,20 +19,19 @@ from django.contrib import admin
 from django.urls import include, path
 
 from .views import health_check
-from . import auth_views
+from .auth_views import csrf_token, sign_in, sign_out, session_status
 
 urlpatterns = [
+    path('api/auth/session/', session_status, name='auth-session'),
+    path('api/auth/me/', session_status, name='auth-me'),
+    path('api/auth/csrf/', csrf_token, name='auth-csrf'),
+    path('api/auth/login/', sign_in, name='auth-login'),
+    path('api/auth/logout/', sign_out, name='auth-logout'),
     path('admin/', admin.site.urls),
     path('api/health/', health_check, name='health-check'),
     path('api/reports/', include('reports.urls')),
     # Temporary browser login for testing the API until real sign-in exists.
     path('api-auth/', include('rest_framework.urls')),
     path('api/', include('matching.urls')),
-   
-   # Authentication endpoints
-    path('api/auth/csrf/', auth_views.csrf_token),
-    path('api/auth/login/', auth_views.login_view),
-    path('api/auth/logout/', auth_views.logout_view),
-    path('api/auth/me/', auth_views.current_user),
 ]
 

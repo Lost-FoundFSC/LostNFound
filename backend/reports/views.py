@@ -505,3 +505,49 @@ def submit_item_claim(request, form_id):
         serializer.data,
         status=status.HTTP_201_CREATED,
     )
+
+from .serializers import SecurityClaimSerializer
+from .permissions import IsCampusSecurity
+from django.shortcuts import get_object_or_404
+
+
+@api_view(['GET'])
+@permission_classes([IsCampusSecurity])
+def security_claim_list(request):
+    claims = ItemClaim.objects.select_related(
+        'claimant'
+    ).order_by('-created_at')
+
+    claim_status = request.query_params.get('status')
+
+    if claim_status:
+        claims = claims.filter(status=claim_status)
+
+    serializer = SecurityClaimSerializer(claims, many=True)
+
+    return Response(serializer.data)
+
+
+@api_view(['GET', 'PATCH'])
+@permission_classes([IsCampusSecurity])
+def security_claim_detail(request, claim_id):
+    claim = get_object_or_404(
+        ItemClaim.objects.select_related('claimant'),
+        pk=claim_id,
+    )
+
+    if request.method == 'PATCH':
+        serializer = SecurityClaimSerializer(
+            claim,
+            data=request.data,
+            partial=True,
+        )
+
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+
+        return Response(serializer.data)
+
+    serializer = SecurityClaimSerializer(claim)
+
+    return Response(serializer.data)

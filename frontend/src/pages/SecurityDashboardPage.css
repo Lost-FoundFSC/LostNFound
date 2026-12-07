@@ -1,0 +1,196 @@
+
+.security-dashboard {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 32px;
+}
+
+.security-header {
+    margin-bottom: 28px;
+}
+
+.security-header h1 {
+    font-size: 30px;
+    margin-bottom: 8px;
+}
+
+.security-header p {
+    color: #64748b;
+    line-height: 1.5;
+}
+
+.security-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 24px;
+}
+
+.security-tabs button {
+    padding: 12px 20px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #334155;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.security-tabs button:hover {
+    background: #f1f5f9;
+}
+
+.security-tabs button.active {
+    background: #166534;
+    color: #ffffff;
+    border-color: #166534;
+}
+
+.security-content {
+    padding: 24px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    color: #1e293b;
+}
+
+.security-content h2 {
+    margin-bottom: 20px;
+}
+
+.security-records {
+    display: grid;
+    grid-template-columns: repeat(
+        auto-fit, minmax(min(280px, 100%), 1fr)
+    );
+    gap: 16px;
+}
+
+.security-record {
+    padding: 20px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #f8fafc;
+    overflow-wrap: anywhere;
+}
+
+.security-record h3 {
+    margin: 0 0 12px;
+}
+
+.security-record p {
+    margin: 8px 0;
+    color: #475569;
+    font-size: 14px;
+}
+
+.security-record button {
+    margin-top: 12px;
+    padding: 10px 16px;
+    background: #166534;
+    color: #ffffff;
+    border: none;
+    border-radius: 6px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.security-record button:hover {
+    background: #14532d;
+}
+
+.security-filter {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 20px;
+    max-width: 300px;
+}
+
+.security-filter input {
+    padding: 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+}
+
+.security-error {
+    color: #b91c1c;
+    padding: 14px;
+    background: #fef2f2;
+    border-radius: 8px;
+}
+
+@media (max-width: 600px) {
+    .security-dashboard {
+        padding: 16px;
+    }
+
+    .security-content {
+        padding: 16px;
+    }
+
+    .security-tabs button {
+        flex: 1 1 40%;
+    }
+}
+
+
+.security-verification {
+    margin-top: 24px;
+    padding: 20px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #f8fafc;
+}
+
+.security-verification label {
+    display: block;
+    margin: 12px 0 8px;
+}
+
+.security-verification textarea {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    font: inherit;
+    resize: vertical;
+}
+
+.security-decision-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 16px;
+}
+
+.security-decision-buttons button {
+    padding: 12px 20px;
+    border: none;
+    border-radius: 6px;
+    color: white;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.security-approve {
+    background: #166534;
+}
+
+.security-reject {
+    background: #b91c1c;
+}
+
+.security-decision-buttons button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.security-success {
+    margin-top: 16px;
+    padding: 12px;
+    color: #166534;
+    background: #dcfce7;
+    border-radius: 6px;
+}

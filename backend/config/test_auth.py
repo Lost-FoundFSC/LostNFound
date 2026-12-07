@@ -62,7 +62,7 @@ class AuthenticationTests(TestCase):
         response = self.login_request(
             "teststudent@farmingdale.edu",
             "LocalTest!2026",
-            role="campus-security"
+            role="campusSecurity"
         )
         self.assertEqual(response.status_code, 403)
 
