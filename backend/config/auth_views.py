@@ -90,6 +90,12 @@ def sign_in(request):
             'error': 'Invalid login ID or password.'
         }, status=401)
 
+    if not re.fullmatch(
+        r"[^@\s]+@farmingdale\.edu", user.email or "", re.I
+    ):
+        return JsonResponse({
+            'error': 'An FSC email is required.'
+        }, status=403)
     security_user = is_campus_security(user)
 
     if (

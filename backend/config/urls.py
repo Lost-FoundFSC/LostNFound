@@ -23,6 +23,7 @@ from .auth_views import csrf_token, sign_in, sign_out, session_status
 
 urlpatterns = [
     path('api/auth/session/', session_status, name='auth-session'),
+    path('api/auth/me/', session_status, name='auth-me'),
     path('api/auth/csrf/', csrf_token, name='auth-csrf'),
     path('api/auth/login/', sign_in, name='auth-login'),
     path('api/auth/logout/', sign_out, name='auth-logout'),

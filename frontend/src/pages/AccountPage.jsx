@@ -102,9 +102,19 @@ export default function AccountPage({
   }, [accountLoader, reportsLoader])
 
   const header = <header className="account-page-top">
-    <h1 id="account-title">My Account</h1>
-    <button className="account-button-dark" type="button" onClick={() => onNavigate('forms')}>+ Report an item</button>
-  </header>
+  <h1 id="account-title">My Account</h1>
+  <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+    <button className="account-button-dark" type="button" onClick={() => onNavigate('forms')}>
+      + Report an item
+    </button>
+
+    {state.status === 'ready' && (
+      <button className="account-button-secondary" type="button" onClick={() => onNavigate('logout')}>
+        Logout
+      </button>
+    )}
+  </div>
+</header>
 
   if (state.status !== 'ready') {
     return <section className="account-page page-card" aria-labelledby="account-title" aria-busy={state.status === 'loading'}>
