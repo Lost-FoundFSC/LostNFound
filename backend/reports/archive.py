@@ -4,9 +4,10 @@ from django.db import transaction
 from django.utils import timezone
 
 from .models import (
-    COPIED_FIELDS, DONE_STATUSES, OPEN_STATUSES, ArchivedReport,
-    ArchivedReportImage, FoundReport, FoundReportImage, LostReport,
-    LostReportImage, ReportStatus, ReportType, normalize_form_id, semester_for,
+    CANCEL_REASONS_BY_TYPE, COPIED_FIELDS, DONE_STATUSES, OPEN_STATUSES,
+    STUDENT_CANCELLABLE_STATUSES, ArchivedReport, ArchivedReportImage,
+    CancelReason, FoundReport, FoundReportImage, LostReport, LostReportImage,
+    ReportStatus, ReportType, normalize_form_id, semester_for,
 )
 
 OPEN_MODELS = {ReportType.LOST: LostReport, ReportType.FOUND: FoundReport}
@@ -39,7 +40,7 @@ def _copy_fields(report):
 
 
 @transaction.atomic
-def archive_report(report, status):
+def archive_report(report, status, cancel_reason='', cancel_note=''):
     """Move an open report into the archive with a final status."""
     assert status in DONE_STATUSES
     now = timezone.now()
@@ -48,6 +49,8 @@ def archive_report(report, status):
         status=status,
         completed_at=now,
         archive_semester=semester_for(timezone.localtime(now)),
+        cancel_reason=cancel_reason,
+        cancel_note=cancel_note,
         **_copy_fields(report),
     )
     for image in report.images.all():
@@ -72,6 +75,43 @@ def restore_report(archived, status):
         )
     archived.delete()
     return report
+
+
+# ------------------------------------------------- students cancelling
+
+class CancelError(ValueError):
+    """A cancellation that is not allowed. The message is shown to the student."""
+
+
+def can_student_cancel(report):
+    """True if the student who submitted this report may cancel it themselves.
+
+    Only open reports that Campus Security has not started on (no confirmed
+    match, not under verification or ready for pickup).
+    """
+    return (
+        not isinstance(report, ArchivedReport)
+        and report.status in STUDENT_CANCELLABLE_STATUSES
+        and not report.matched_form_id
+    )
+
+
+def cancel_own_report(report, reason, note=''):
+    """Cancel a student's own report: it moves to the archive (never deleted)
+    with status Cancelled and the reason they picked."""
+    if isinstance(report, ArchivedReport):
+        raise CancelError('This report is already closed.')
+    if not can_student_cancel(report):
+        raise CancelError(
+            'Campus Security is already working on this report. '
+            'Contact Campus Security to cancel it.'
+        )
+    if reason not in CANCEL_REASONS_BY_TYPE[report.REPORT_TYPE]:
+        raise CancelError('Choose a reason from the list.')
+    note = (note or '').strip()
+    if reason == CancelReason.OTHER and not note:
+        raise CancelError('Tell us why you are cancelling this report.')
+    return archive_report(report, ReportStatus.CANCELLED, cancel_reason=reason, cancel_note=note)
 
 
 # ----------------------------------------------------------------- matching

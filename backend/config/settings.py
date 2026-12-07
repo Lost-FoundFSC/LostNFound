@@ -201,6 +201,8 @@ REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_RATES': {
         'report-progress': '30/minute',
         'potential-matches': '20/minute',
+        # Each request can call the AI matcher, so keep it reasonable.
+        'my-report-matches': '30/minute',
     },
 }
 

@@ -8,23 +8,26 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from django.conf import settings
 
+from django.middleware.csrf import get_token
+
 from .archive import (
-    MatchError, change_status, find_report, match_reports, reports_for_email,
+    CancelError, MatchError, can_student_cancel, cancel_own_report,
+    change_status, find_report, match_reports, reports_for_email,
     unmatch_report,
 )
 from .images import MAX_IMAGES_PER_REPORT, ImageUploadError, clean_image
 from .rejections import record_rejection
 from .locations import CAMPUS_BOUNDS, CAMPUS_BUILDINGS, CAMPUS_OTHER_LOCATIONS
 from .models import (
-    OPEN_STATUSES, ArchivedReport, FoundReport, FoundReportImage, LostReport,
-    LostReportImage, RejectionReason, ReportType,
+    CANCEL_REASONS_BY_TYPE, OPEN_STATUSES, ArchivedReport, FoundReport,
+    FoundReportImage, LostReport, LostReportImage, RejectionReason, ReportType,
 )
 from .matching import calculate_match_score
 from .permissions import IsCampusSecurity, is_campus_security, is_report_owner
 from .serializers import (
     ArchivedReportSerializer, FoundReportSerializer, LostReportSerializer,
-    OwnReportSerializer, PotentialMatchSerializer, ProgressSerializer, StatusUpdateSerializer,
-    full_report_data,
+    CancelReportSerializer, OwnReportSerializer, PotentialMatchSerializer,
+    ProgressSerializer, StatusUpdateSerializer, full_report_data,
 )
 
 SERIALIZERS = {ReportType.LOST: LostReportSerializer, ReportType.FOUND: FoundReportSerializer}
@@ -168,10 +171,130 @@ def my_report_detail(request, form_id):
     """The full report form for one of the signed-in user's own reports
     (lost or found, matched by email), so the dashboard can open it.
     Other people's reports answer 404 so form IDs cannot be probed."""
+    report = _own_report(request, form_id)
+    data = full_report_data(report, request)
+    data['canCancel'] = can_student_cancel(report)
+    data['cancelReasons'] = _cancel_reasons(report)
+    return Response(data)
+
+
+def _own_report(request, form_id):
+    """The signed-in user's own report (lost or found, matched by email).
+    Other people's reports answer 404 so form IDs cannot be probed."""
     report = find_report(form_id)
     if report is None or not is_report_owner(request.user, report):
         raise Http404
-    return Response(full_report_data(report, request))
+    return report
+
+
+def _cancel_reasons(report):
+    if not can_student_cancel(report):
+        return []
+    return [{'value': r.value, 'label': r.label} for r in CANCEL_REASONS_BY_TYPE[report.report_type]]
+
+
+@api_view(['GET'])
+@permission_classes([permissions.IsAuthenticated])
+def my_account(request):
+    """Who is signed in, for the dashboard header.
+
+    Works with any sign-in that creates a Django session (or any other DRF
+    authentication added later). Also returns a CSRF token so the dashboard
+    can send POST requests (like cancelling a report) from another origin.
+    """
+    user = request.user
+    return Response({
+        'name': user.get_full_name() or user.get_username(),
+        'email': user.email,
+        'isCampusSecurity': is_campus_security(user),
+        'csrfToken': get_token(request),
+    })
+
+
+class MyReportMatches(APIView):
+    """Possible matches for one of the signed-in student's own lost reports,
+    with the matcher's score and its one-sentence explanation.
+
+    Shows only public item details of found reports (no contact details or
+    photos). Found reports get no matches: matching is for the owner.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'my-report-matches'
+
+    def get(self, request, form_id):
+        # Imported here so the reports app does not depend on matching at import time.
+        from matching.services import MODEL
+        from matching.views import match_lost_report
+
+        report = _own_report(request, form_id)
+        base = {
+            'formId': report.form_id,
+            'confirmedMatchFormId': report.matched_form_id or None,
+            'source': 'none',
+            'aiModel': None,
+            'promptVersion': None,
+            'matches': [],
+        }
+        if isinstance(report, ArchivedReport):
+            return Response({**base, 'available': False,
+                             'message': 'This report is closed, so it is no longer being matched.'})
+        if report.report_type != ReportType.LOST:
+            return Response({**base, 'available': False,
+                             'message': 'Found items are matched to their owners by Campus Security.'})
+
+        result = match_lost_report(report)
+        found_by_id = {
+            found.form_id: found
+            for found in FoundReport.objects.filter(form_id__in=[m['form_id'] for m in result['matches']])
+        }
+        matches = []
+        for match in result['matches']:
+            found = found_by_id.get(match['form_id'])
+            # Skip found items Campus Security already matched to someone else.
+            if found is None or (found.matched_form_id and found.matched_form_id != report.form_id):
+                continue
+            matches.append({
+                'formId': found.form_id,
+                'itemName': found.item_name,
+                'category': found.category,
+                'campusLocation': found.campus_location,
+                'incidentDate': found.incident_date.isoformat() if found.incident_date else None,
+                'score': match['score'],
+                'reason': match.get('reason', ''),
+            })
+        return Response({
+            **base,
+            'available': True,
+            'message': '',
+            'source': result['source'],
+            'aiModel': MODEL if result['source'] == 'claude' else None,
+            'promptVersion': result.get('prompt_version'),
+            'matches': matches,
+        })
+
+
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated])
+def cancel_my_report(request, form_id):
+    """Cancel one of the signed-in student's own reports, with a reason.
+
+    Body: {"reason": "found_it", "note": "optional, required for 'other'"}
+    The report is not deleted: it moves to the archive as Cancelled.
+    """
+    report = _own_report(request, form_id)
+    serializer = CancelReportSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    try:
+        archived = cancel_own_report(report, serializer.validated_data['reason'],
+                                     serializer.validated_data.get('note', ''))
+    except CancelError as error:
+        return Response({'detail': str(error)}, status=status.HTTP_400_BAD_REQUEST)
+    data = full_report_data(find_report(archived.form_id), request)
+    data['canCancel'] = False
+    data['cancelReasons'] = []
+    return Response(data)
 
 
 # --------------------------------------------------------- Campus Security

@@ -4,8 +4,11 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework import serializers
 
+from .archive import can_student_cancel
 from .locations import CAMPUS_LOCATIONS, MAX_GPS_ACCURACY_METERS, is_on_campus
-from .models import ArchivedReport, FoundReport, LostReport, MapPinSource, ReportStatus
+from .models import (
+    ArchivedReport, CancelReason, FoundReport, LostReport, MapPinSource, ReportStatus,
+)
 
 # Same rule as frontend/src/auth/fscEmail.js: the letter R followed by 8 digits.
 RAM_ID_PATTERN = re.compile(r'^R\d{8}$')
@@ -200,8 +203,13 @@ class FoundReportSerializer(ReportSerializer):
 
 
 class ArchivedReportSerializer(ReportSerializer):
+    cancelReason = serializers.CharField(source='cancel_reason', read_only=True)
+    cancelReasonLabel = serializers.CharField(source='get_cancel_reason_display', read_only=True)
+    cancelNote = serializers.CharField(source='cancel_note', read_only=True)
+
     class Meta(ReportSerializer.Meta):
         model = ArchivedReport
+        fields = ReportSerializer.Meta.fields + ['cancelReason', 'cancelReasonLabel', 'cancelNote']
 
 
 def full_report_data(report, request):
@@ -243,9 +251,26 @@ class OwnReportSerializer(ProgressSerializer):
     photos they attached. Never used for other people's reports."""
 
     images = serializers.SerializerMethodField()
+    description = serializers.CharField()
+    canCancel = serializers.SerializerMethodField()
+    cancelReasonLabel = serializers.SerializerMethodField()
 
     def get_images(self, report):
         return image_links(report, self.context.get('request'))
+
+    def get_canCancel(self, report):
+        return can_student_cancel(report)
+
+    def get_cancelReasonLabel(self, report):
+        reason = getattr(report, 'cancel_reason', '')
+        return CancelReason(reason).label if reason else ''
+
+
+class CancelReportSerializer(serializers.Serializer):
+    """A student cancelling their own report from the dashboard."""
+
+    reason = serializers.ChoiceField(choices=CancelReason.choices)
+    note = serializers.CharField(max_length=500, required=False, allow_blank=True, trim_whitespace=True)
 
 
 class PotentialMatchSerializer(serializers.ModelSerializer):

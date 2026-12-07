@@ -37,17 +37,12 @@ def _as_dict(report):
     return data
 
 
-@csrf_exempt  # TODO: remove once React sends the CSRF token
-@require_POST
-def match_view(request):
-    try:
-        body = json.loads(request.body)
-        lost = LostReport.objects.get(form_id=body["form_id"])
-    except (ValueError, KeyError):
-        return JsonResponse({"error": "Send JSON with a 'form_id' field"}, status=400)
-    except LostReport.DoesNotExist:
-        return JsonResponse({"error": "No lost report with that form ID"}, status=404)
+def match_lost_report(lost):
+    """Score the open found reports against one lost report.
 
+    Used by POST /api/match/ and by the student dashboard
+    (GET /api/reports/mine/<form id>/matches/).
+    """
     lost_data = _as_dict(lost)
 
     # Candidate filter: same category, and found on or after the lost date.
@@ -85,4 +80,18 @@ def match_view(request):
         result = find_matches(lost_data, found_data, confirmed_examples(lost.category))
 
     result["lost_form_id"] = lost.form_id
-    return JsonResponse(result)
+    return result
+
+
+@csrf_exempt  # TODO: remove once React sends the CSRF token
+@require_POST
+def match_view(request):
+    try:
+        body = json.loads(request.body)
+        lost = LostReport.objects.get(form_id=body["form_id"])
+    except (ValueError, KeyError):
+        return JsonResponse({"error": "Send JSON with a 'form_id' field"}, status=400)
+    except LostReport.DoesNotExist:
+        return JsonResponse({"error": "No lost report with that form ID"}, status=404)
+
+    return JsonResponse(match_lost_report(lost))

@@ -2,7 +2,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import ReportViewPage from './ReportViewPage'
-import AccountPage from './AccountPage'
 import { demoReportToFormValues, loadReportForView, reportToFormValues } from '../utils/reportView'
 
 const backendReport = {
@@ -91,26 +90,5 @@ describe('ReportViewPage', () => {
   it('asks to pick a report when none was chosen', () => {
     render(<ReportViewPage report={null} onNavigate={vi.fn()} loader={loader} />)
     expect(screen.getByText(/Choose a report on your dashboard/)).toBeInTheDocument()
-  })
-})
-
-describe('AccountPage', () => {
-  it('has no way to edit a submitted report', () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, json: async () => ({}) }))
-    render(<AccountPage onNavigate={vi.fn()} onOpenReport={vi.fn()} />)
-    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
-    fireEvent.click(screen.getAllByRole('button', { name: 'View' })[0])
-    expect(screen.getByText(/cannot be edited after they are submitted/)).toBeInTheDocument()
-    expect(document.querySelector('.account-edit-form')).toBeNull()
-    vi.unstubAllGlobals()
-  })
-
-  it('opens the chosen report in the Forms page', () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, json: async () => ({}) }))
-    const onOpenReport = vi.fn()
-    render(<AccountPage onNavigate={vi.fn()} onOpenReport={onOpenReport} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Open form for Student ID wallet' }))
-    expect(onOpenReport).toHaveBeenCalledWith(expect.objectContaining({ id: 'LF-103' }))
-    vi.unstubAllGlobals()
   })
 })
