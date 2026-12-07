@@ -1,7 +1,13 @@
-
 import { useState, useEffect } from 'react'
 import API_BASE_URL from '../config/api'
 import './SecurityDashboardPage.css'
+
+function getCsrfToken() {
+  return document.cookie
+    .split('; ')
+    .find(cookie => cookie.startsWith('csrftoken='))
+    ?.split('=')[1]
+}
 
 export default function SecurityClaimPage({
   claim,
@@ -9,6 +15,8 @@ export default function SecurityClaimPage({
   onOpenReport,
 }) {
   const [details, setDetails] = useState(null)
+  const [reportDetails, setReportDetails] = useState(null)
+  const [aiMatches, setAiMatches] = useState([])
   const [notes, setNotes] = useState('')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -22,10 +30,12 @@ export default function SecurityClaimPage({
 
     const controller = new AbortController()
 
-    async function loadClaim() {
+    async function loadClaimAndContext() {
       setLoading(true)
       setError('')
       setDetails(null)
+      setReportDetails(null)
+      setAiMatches([])
 
       try {
         const response = await fetch(
@@ -39,16 +49,42 @@ export default function SecurityClaimPage({
         if (response.status === 401 || response.status === 403) {
           throw new Error('Campus Security access is required.')
         }
-
         if (!response.ok) {
           throw new Error('Unable to load claim.')
         }
 
         const data = await response.json()
+        if (controller.signal.aborted) return
 
-        if (!controller.signal.aborted) {
-          setDetails(data)
-          setNotes(data.security_notes || '')
+        setDetails(data)
+        setNotes(data.security_notes || '')
+
+        // Fetch the original report (details + Security-only photos) and AI matches
+        const cleanFormId = (data.report_form_id || '').replace('#', '')
+        if (cleanFormId) {
+          const [reportRes, matchesRes] = await Promise.allSettled([
+            fetch(`${API_BASE_URL}/api/reports/${cleanFormId}/`, {
+              credentials: 'include',
+              signal: controller.signal,
+            }),
+            fetch(`${API_BASE_URL}/api/reports/${cleanFormId}/matches/`, {
+              credentials: 'include',
+              signal: controller.signal,
+            }),
+          ])
+
+          if (reportRes.status === 'fulfilled' && reportRes.value.ok) {
+            const reportData = await reportRes.value.json()
+            if (!controller.signal.aborted) setReportDetails(reportData)
+          }
+
+          if (matchesRes.status === 'fulfilled' && matchesRes.value.ok) {
+            const matchesData = await matchesRes.value.json()
+            const list = Array.isArray(matchesData)
+              ? matchesData
+              : matchesData.matches || matchesData.results || []
+            if (!controller.signal.aborted) setAiMatches(list)
+          }
         }
       } catch (err) {
         if (err.name !== 'AbortError') {
@@ -61,8 +97,7 @@ export default function SecurityClaimPage({
       }
     }
 
-    loadClaim()
-
+    loadClaimAndContext()
     return () => controller.abort()
   }, [claimId])
 
@@ -76,11 +111,7 @@ export default function SecurityClaimPage({
     setMessage('')
 
     try {
-      const csrfToken = document.cookie
-        .split('; ')
-        .find(cookie => cookie.startsWith('csrftoken='))
-        ?.split('=')[1]
-
+      const csrfToken = getCsrfToken()
       const response = await fetch(
         `${API_BASE_URL}/api/reports/claims/${claimId}/`,
         {
@@ -88,9 +119,7 @@ export default function SecurityClaimPage({
           credentials: 'include',
           headers: {
             'Content-Type': 'application/json',
-            ...(csrfToken
-              ? { 'X-CSRFToken': csrfToken }
-              : {}),
+            ...(csrfToken ? { 'X-CSRFToken': csrfToken } : {}),
           },
           body: JSON.stringify({
             status,
@@ -100,17 +129,13 @@ export default function SecurityClaimPage({
       )
 
       if (response.status === 401 || response.status === 403) {
-        throw new Error(
-          'Access denied. Check your security login session.'
-        )
+        throw new Error('Access denied. Check your security login session.')
       }
-
       if (!response.ok) {
         throw new Error('Unable to update claim.')
       }
 
       const data = await response.json()
-
       setDetails(data)
       setNotes(data.security_notes || '')
       setMessage(`Claim successfully ${status}.`)
@@ -121,31 +146,64 @@ export default function SecurityClaimPage({
     }
   }
 
+  async function updateReportStatus(newStatus, label) {
+    if (!details?.report_form_id) return
+    if (!window.confirm(`Mark report ${details.report_form_id} as "${label}" and move it to the archive?`)) {
+      return
+    }
+
+    setSaving(true)
+    setError('')
+    setMessage('')
+
+    try {
+      const csrfToken = getCsrfToken()
+      const cleanFormId = details.report_form_id.replace('#', '')
+      const response = await fetch(
+        `${API_BASE_URL}/api/reports/${cleanFormId}/`,
+        {
+          method: 'PATCH',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(csrfToken ? { 'X-CSRFToken': csrfToken } : {}),
+          },
+          body: JSON.stringify({ status: newStatus }),
+        }
+      )
+
+      if (!response.ok) {
+        throw new Error('Unable to update report status.')
+      }
+
+      const updatedReport = await response.json()
+      setReportDetails(updatedReport)
+      setMessage(`Report ${details.report_form_id} marked as ${label} and archived.`)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const cleanFormId = (details?.report_form_id || '').replace('#', '')
+
   return (
     <section className="security-dashboard">
       <div className="security-tabs">
-        <button
-          type="button"
-          onClick={() => onNavigate('security-dashboard')}
-        >
+        <button type="button" onClick={() => onNavigate('security-dashboard')}>
           Back to Dashboard
         </button>
       </div>
 
       <header className="security-header">
         <h1>Ownership Verification</h1>
-        <p>Review the submitted evidence before making a decision.</p>
+        <p>Compare the student's claim against the original report, photos, and AI recommendations.</p>
       </header>
 
       {!claimId && <p>No claim selected.</p>}
-
       {claimId && loading && <p>Loading claim...</p>}
-
-      {error && (
-        <p className="security-error" role="alert">
-          {error}
-        </p>
-      )}
+      {error && <p className="security-error" role="alert">{error}</p>}
 
       {details && !loading && (
         <div className="security-content">
@@ -158,33 +216,70 @@ export default function SecurityClaimPage({
               <p>Student: {details.claimant_username}</p>
               <p>Email: {details.claimant_email}</p>
               <p>Status: {details.status}</p>
-              <p>
-                Submitted: {
-                  new Date(details.created_at).toLocaleString()
-                }
-              </p>
+              <p>Submitted: {new Date(details.created_at).toLocaleString()}</p>
 
               <button
                 type="button"
-                onClick={() => onOpenReport({
-                  formId: details.report_form_id
-                })}
+                onClick={() => onOpenReport({ formId: details.report_form_id })}
               >
-                View Associated Report
+                Open Full Report Page
               </button>
             </article>
 
             <article className="security-record">
-              <h3>Proof of Ownership</h3>
+              <h3>Student's Proof of Ownership</h3>
               <p>{details.ownership_proof}</p>
+            </article>
+
+            {reportDetails && (
+              <article className="security-record">
+                <h3>Original Report Details</h3>
+                <p><strong>Item:</strong> {reportDetails.itemName || reportDetails.item_name}</p>
+                <p><strong>Category:</strong> {reportDetails.category}</p>
+                <p><strong>Location:</strong> {reportDetails.campusLocation || reportDetails.campus_location || 'N/A'}</p>
+                <p><strong>Report Status:</strong> {reportDetails.status}</p>
+                <p><strong>Description:</strong> {reportDetails.description}</p>
+
+                {Array.isArray(reportDetails.images) && reportDetails.images.length > 0 && (
+                  <div style={{ marginTop: '0.75rem' }}>
+                    <p><strong>Security-Only Photos:</strong></p>
+                    <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                      {reportDetails.images.map(img => (
+                        <img
+                          key={img.id}
+                          src={`${API_BASE_URL}/api/reports/${cleanFormId}/images/${img.id}/`}
+                          alt="Report evidence"
+                          style={{ width: '110px', height: '110px', objectFit: 'cover', borderRadius: '6px' }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </article>
+            )}
+
+            <article className="security-record">
+              <h3>AI Matching Recommendations</h3>
+              {aiMatches.length === 0 ? (
+                <p>No AI match recommendations available for this report.</p>
+              ) : (
+                aiMatches.slice(0, 3).map((match, idx) => (
+                  <div key={match.formId || match.form_id || idx} style={{ marginBottom: '0.75rem' }}>
+                    <p>
+                      <strong>{match.formId || match.form_id || `Match #${idx + 1}`}</strong>
+                      {match.score != null ? ` — Score: ${match.score}%` : ''}
+                    </p>
+                    {match.explanation && <p>{match.explanation}</p>}
+                  </div>
+                ))
+              )}
             </article>
           </div>
 
           <div className="security-verification">
             <h3>Security Verification Notes</h3>
-
             <label htmlFor="security-notes">
-              Record the reason for your decision.
+              Record the reason for your decision (required for approving or denying).
             </label>
 
             <textarea
@@ -192,7 +287,7 @@ export default function SecurityClaimPage({
               rows={5}
               value={notes}
               onChange={event => setNotes(event.target.value)}
-              placeholder="Enter verification notes..."
+              placeholder="e.g., Details match uploaded photo, or denied because item does not match student's description..."
               disabled={saving}
             />
 
@@ -212,17 +307,28 @@ export default function SecurityClaimPage({
                 disabled={saving || !notes.trim()}
                 onClick={() => updateClaim('rejected')}
               >
-                Reject Claim
+                Deny Claim
+              </button>
+
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => updateReportStatus('returned', 'Returned')}
+              >
+                Mark Returned &amp; Archive
+              </button>
+
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => updateReportStatus('closed', 'Closed')}
+              >
+                Mark Closed &amp; Archive
               </button>
             </div>
 
             {saving && <p>Saving decision...</p>}
-
-            {message && (
-              <p className="security-success" role="status">
-                {message}
-              </p>
-            )}
+            {message && <p className="security-success" role="status">{message}</p>}
           </div>
         </div>
       )}
