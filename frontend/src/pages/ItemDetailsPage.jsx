@@ -70,9 +70,9 @@ export default function ItemDetailsPage({ report, session, onNavigate }) {
             )
           )
         }
-    } catch {
-      if (!cancelled) setLostReports([])
-    }
+      } catch {
+        if (!cancelled) setLostReports([])
+      }
     }
 
     fetchLostReports()
@@ -302,8 +302,7 @@ export default function ItemDetailsPage({ report, session, onNavigate }) {
             <h2>Is this your item?</h2>
 
             <p>
-              You must sign in and provide proof of ownership
-              before Campus Security can verify your claim.
+              Provide proof of ownership so Campus Security can verify your claim.
             </p>
 
             {!showClaimForm && !submitted && (
@@ -367,12 +366,6 @@ export default function ItemDetailsPage({ report, session, onNavigate }) {
                     : 'Submit Claim'}
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => onNavigate('sign-in')}
-                >
-                  Sign In
-                </button>
 
                 <button
                   type="button"
