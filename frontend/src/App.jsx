@@ -5,6 +5,8 @@ import Icon from './components/Icon'
 import HomePage from './pages/HomePage'
 import SignInPage from './pages/SignInPage'
 import PlaceholderPage from './pages/PlaceholderPage'
+import AboutPage from './pages/AboutPage'
+import ContactPage from './pages/ContactPage'
 import AccountPage from "./pages/AccountPage";
 import MyReportPage from './pages/MyReportPage'
 import './styles/tokens.css'
@@ -179,6 +181,10 @@ function openSecurityClaim(claim) {
   <LogoutPage onNavigate={navigate} />
 ) : activePage === 'possible-matches' ? (
   <PossibleMatchesPage onNavigate={navigate} lostReportFormIds={lostReportFormIds} />
+) : activePage === 'about-us' ? (
+  <AboutPage onNavigate={navigate} />
+) : activePage === 'contact-us' ? (
+  <ContactPage onNavigate={navigate} />
 ) : (
   <PlaceholderPage page={activePage} onNavigate={navigate} />
 )}
