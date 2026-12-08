@@ -185,3 +185,81 @@
     gap: 4px;
   }
 }
+.claim-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 620px;
+  margin-top: 16px;
+}
+
+.claim-form h3 {
+  margin: 0 0 4px;
+}
+
+.claim-form label {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.claim-form textarea,
+.claim-form select {
+  font: inherit;
+  width: 100%;
+  border: 1px solid #cbd9d3;
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: white;
+}
+
+.claim-form textarea {
+  resize: vertical;
+}
+
+.claim-form-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.claim-form-actions .claim-item-button {
+  margin-top: 0;
+}
+
+.claim-cancel-button {
+  background: white;
+  color: #263434;
+  border: 1px solid #cbd9d3;
+  border-radius: 6px;
+  padding: 12px 24px;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.claim-message {
+  margin-top: 12px;
+}
+
+.claim-link-help {
+  background: #f6f8f7;
+  border: 1px solid #e0e6e3;
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 14px;
+  color: #4f5f5a;
+}
+
+.claim-link-help p {
+  margin: 0 0 6px;
+}
+
+.claim-link-help ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.claim-link-help li + li {
+  margin-top: 4px;
+}

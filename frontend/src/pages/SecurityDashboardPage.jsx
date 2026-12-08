@@ -1,6 +1,7 @@
 
 import { useState, useEffect } from 'react'
 import API_BASE_URL from '../config/api'
+import { getCsrfToken } from '../utils/csrf'
 import './SecurityDashboardPage.css'
 
 const SECTIONS = [
@@ -74,12 +75,9 @@ export default function SecurityDashboardPage({
 
   async function handleReopenArchived(record) {
   if (!window.confirm(`Reopen ${record.formId} so it can be claimed/verified?`)) return
-  const csrfToken = document.cookie
-    .split('; ')
-    .find(cookie => cookie.startsWith('csrftoken='))
-    ?.split('=')[1]
   const cleanId = record.formId.replace('#', '')
   try {
+    const csrfToken = await getCsrfToken()
     const res = await fetch(`${API_BASE_URL}/api/reports/${cleanId}/`, {
       method: 'PATCH',
       credentials: 'include',

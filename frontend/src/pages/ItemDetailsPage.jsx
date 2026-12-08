@@ -2,11 +2,15 @@ import { useEffect, useState } from 'react'
 import API_BASE_URL from '../config/api'
 import './ItemDetailsPage.css'
 import { loadMyReports } from '../utils/accountApi'
+import { getCsrfToken, isCsrfFailure } from '../utils/csrf'
+import { linkProblem } from '../utils/claimLinking'
 
 export default function ItemDetailsPage({ report, session, onNavigate }) {
   const [showClaimForm, setShowClaimForm] = useState(false)
   const [ownershipProof, setOwnershipProof] = useState('')
   const [lostReports, setLostReports] = useState([])
+  const [unlinkableReports, setUnlinkableReports] = useState([])
+  const [lostReportsLoaded, setLostReportsLoaded] = useState(false)
   const [selectedLostReport, setSelectedLostReport] = useState('')
   const [message, setMessage] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -54,24 +58,30 @@ export default function ItemDetailsPage({ report, session, onNavigate }) {
     }
 
     let cancelled = false
+    const foundCategory = report?.category
 
     async function fetchLostReports() {
       try {
         const reports = await loadMyReports(fetch)
 
         if (!cancelled) {
-          setLostReports(
-            reports.filter(
-              (item) =>
-                item.reportType === 'lost' &&
-                ['reported', 'possible_match'].includes(item.status) &&
-                item.category === report?.category &&
-                !item.matchedFormId
-            )
+          const openLost = reports.filter(
+            (item) => item.reportType === 'lost' && item.isActive !== false
           )
+          setLostReports(openLost.filter((item) => !linkProblem(item, { category: foundCategory })))
+          setUnlinkableReports(
+            openLost
+              .map((item) => ({ ...item, problem: linkProblem(item, { category: foundCategory }) }))
+              .filter((item) => item.problem)
+          )
+          setLostReportsLoaded(true)
         }
       } catch {
-        if (!cancelled) setLostReports([])
+        if (!cancelled) {
+          setLostReports([])
+          setUnlinkableReports([])
+          setLostReportsLoaded(true)
+        }
       }
     }
 
@@ -150,7 +160,8 @@ export default function ItemDetailsPage({ report, session, onNavigate }) {
     try {
       const formId = report.formId.replace('#', '')
 
-      const csrfToken = session?.csrfToken
+      // The session's token (set at sign-in); ask the backend if it is missing.
+      const csrfToken = session?.csrfToken || await getCsrfToken()
 
       const response = await fetch(
         `${API_BASE_URL}/api/reports/${formId}/claim/`,
@@ -159,9 +170,7 @@ export default function ItemDetailsPage({ report, session, onNavigate }) {
           credentials: 'include',
           headers: {
             'Content-Type': 'application/json',
-            ...(csrfToken
-              ? { 'X-CSRFToken': csrfToken }
-              : {}),
+            ...(csrfToken ? { 'X-CSRFToken': csrfToken } : {}),
           },
           body: JSON.stringify({
             ownership_proof: ownershipProof,
@@ -170,7 +179,12 @@ export default function ItemDetailsPage({ report, session, onNavigate }) {
         }
       )
 
-      const data = await response.json()
+      const data = await response.json().catch(() => ({}))
+
+      if (response.status === 403 && isCsrfFailure(data)) {
+        setMessage('Your session needs a refresh. Reload the page and try again.')
+        return
+      }
 
       if (response.status === 401 || response.status === 403) {
         setMessage('Claim could not be submitted. Authentication or permission check failed.')
@@ -351,23 +365,49 @@ export default function ItemDetailsPage({ report, session, onNavigate }) {
                     </option>
                   ))}
                 </select>
-                <button
-                  type="submit"
-                  className="claim-item-button"
-                  disabled={submitting}
-                >
-                  {submitting
-                    ? 'Submitting...'
-                    : 'Submit Claim'}
-                </button>
 
+                {lostReportsLoaded && (
+                  <div className="claim-link-help">
+                    {lostReports.length === 0 && unlinkableReports.length === 0 && (
+                      <p>
+                        You have no open lost reports. Only lost reports you submitted
+                        while signed in to this account can be linked.
+                      </p>
+                    )}
+                    {unlinkableReports.length > 0 && (
+                      <>
+                        <p>These lost reports can't be linked to this item:</p>
+                        <ul>
+                          {unlinkableReports.map((item) => (
+                            <li key={item.formId}>
+                              <strong>{item.formId} — {item.itemName}:</strong> {item.problem}
+                            </li>
+                          ))}
+                        </ul>
+                      </>
+                    )}
+                  </div>
+                )}
 
-                <button
-                  type="button"
-                  onClick={() => setShowClaimForm(false)}
-                >
-                  Cancel
-                </button>
+                <div className="claim-form-actions">
+                  <button
+                    type="submit"
+                    className="claim-item-button"
+                    disabled={submitting}
+                  >
+                    {submitting
+                      ? 'Submitting...'
+                      : 'Submit Claim'}
+                  </button>
+
+                  <button
+                    type="button"
+                    className="claim-cancel-button"
+                    onClick={() => setShowClaimForm(false)}
+                  >
+                    Cancel
+                  </button>
+                </div>
               </form>
             )}
 
