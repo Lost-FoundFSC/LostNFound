@@ -169,7 +169,11 @@ function openSecurityClaim(claim) {
     onOpenReport={openSecurityReport}
   />
 ) : activePage === 'forms' ? (
-  <ReportPage onNavigate={navigate} onSubmitted={recordSubmission} />
+<ReportPage
+  onNavigate={navigate}
+  onSubmitted={recordSubmission}
+  session={session}
+/>
 ) : activePage === 'report-view' ? (
   <ReportViewPage report={viewedReport} onNavigate={navigate} />
 ) : activePage === 'report-confirmation' ? (

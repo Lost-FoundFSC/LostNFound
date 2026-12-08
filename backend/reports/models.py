@@ -93,6 +93,15 @@ def semester_for(date):
 # ----------------------------------------------------------------- reports
 
 class ReportFields(models.Model):
+
+    submitted_by = models.ForeignKey(
+        'auth.User',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='+',
+    )
+
     """What the person filled in on the form (mirrors frontend REPORT_FIELDS)."""
 
     form_id = models.CharField(max_length=11, unique=True, editable=False)
@@ -162,7 +171,8 @@ class ReportFields(models.Model):
 
 # Field names copied when a report moves to or from the archive.
 COPIED_FIELDS = [
-    'form_id', 'full_name', 'email', 'student_id', 'phone', 'category',
+    'form_id', 'submitted_by', 'full_name', 'email', 'student_id',
+    'phone', 'category',
     'item_name', 'description', 'estimated_value', 'incident_date',
     'incident_time', 'campus_location', 'location_details',
     'map_latitude', 'map_longitude', 'map_source', 'map_accuracy_m',
@@ -333,7 +343,7 @@ class ClaimStatus(models.TextChoices):
 
 class ItemClaim(models.Model):
     report_form_id = models.CharField(max_length=11)
-    
+
     lost_report_form_id = models.CharField(
     max_length=11,
     blank=True,

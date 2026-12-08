@@ -23,6 +23,7 @@ class MyAccountTests(UsersMixin, APITestCase):
         self.url = reverse('my-account')
 
     def test_signed_out_is_refused(self):
+        self.client.force_authenticate(user=None)
         self.assertIn(self.client.get(self.url).status_code, (401, 403))
 
     def test_returns_signed_in_user_and_csrf_token(self):
@@ -45,6 +46,7 @@ class MyReportMatchesTests(TempMediaMixin, UsersMixin, APITestCase):
     def setUp(self):
         super().setUp()
         self.make_users()
+        self.client.force_authenticate(user=self.student)
         self.lost_id = self.submit().data['formId']
         self.found_id = self.submit(reportType='found', fullName='', email='', phone='',
                                     itemName='Black earbuds case').data['formId']
@@ -82,7 +84,12 @@ class MyReportMatchesTests(TempMediaMixin, UsersMixin, APITestCase):
         self.assertEqual(self.client.get(self.url).status_code, 404)
 
     def test_signed_out_is_refused(self):
-        self.assertIn(self.client.get(self.url).status_code, (401, 403))
+        from rest_framework.test import APIClient
+
+        anonymous_client = APIClient()
+
+        response = anonymous_client.get(self.url)
+        self.assertIn(response.status_code, (401, 403))
 
     def test_found_report_has_no_matches(self):
         found_id = self.submit(reportType='found').data['formId']
@@ -107,6 +114,7 @@ class CancelMyReportTests(TempMediaMixin, UsersMixin, APITestCase):
     def setUp(self):
         super().setUp()
         self.make_users()
+        self.client.force_authenticate(user=self.student)
         self.lost_id = self.submit().data['formId']
         self.url = reverse('my-report-cancel', args=[self.lost_id])
 

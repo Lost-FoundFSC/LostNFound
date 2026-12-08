@@ -28,6 +28,7 @@ class FormsPageTestCase(TempMediaMixin, UsersMixin, APITestCase):
     def setUp(self):
         super().setUp()
         self.make_users()
+        self.client.force_authenticate(user=self.student)
 
     def security_view(self, form_id):
         self.client.force_authenticate(self.security)
@@ -140,6 +141,8 @@ class PhotoTests(FormsPageTestCase):
         form_id = self.submit([make_photo()]).data['formId']
         url = reverse('report-image', args=[form_id, LostReportImage.objects.get().id])
 
+        self.client.force_authenticate(user=None)
+
         self.assertIn(self.client.get(url).status_code, (401, 403))  # not signed in
         progress = self.client.get(reverse('report-progress', args=[form_id])).data
         self.assertNotIn('images', progress)  # anyone with the form ID
@@ -167,14 +170,27 @@ class PhotoTests(FormsPageTestCase):
         url = reverse('report-image', args=[form_id, FoundReportImage.objects.get().id])
         self.assertEqual(self.client.get(url).status_code, 403)
 
-    def test_found_report_without_email_photos_are_security_only(self):
-        form_id = self.submit([make_photo()], reportType='found', fullName='', email='', phone='').data['formId']
-        url = reverse('report-image', args=[form_id, FoundReportImage.objects.get().id])
-        self.client.force_authenticate(get_user_model().objects.create_user('noemail', password='x', email=''))
+    def test_found_report_without_email_photos_follow_account_ownership(self):
+        form_id = self.submit(
+            [make_photo()],
+            reportType='found',
+            fullName='',
+            email='',
+            phone=''
+        ).data['formId']
+
+        url = reverse(
+            'report-image',
+            args=[form_id, FoundReportImage.objects.get().id]
+        )
+
+        self.client.force_authenticate(user=self.other_student)
         self.assertEqual(self.client.get(url).status_code, 403)
-        self.client.force_authenticate(self.student)
-        self.assertEqual(self.client.get(url).status_code, 403)
-        self.client.force_authenticate(self.security)
+
+        self.client.force_authenticate(user=self.student)
+        self.assertEqual(self.client.get(url).status_code, 200)
+
+        self.client.force_authenticate(user=self.security)
         self.assertEqual(self.client.get(url).status_code, 200)
 
     def test_large_phone_photo_is_shrunk_not_rejected(self):
@@ -187,6 +203,8 @@ class PhotoTests(FormsPageTestCase):
     def test_owner_can_open_their_full_report_form(self):
         form_id = self.submit([make_photo()], mapSource='gps', mapAccuracy=5, **ON_CAMPUS).data['formId']
         url = reverse('my-report-detail', args=[form_id])
+        self.client.force_authenticate(user=None)
+
         self.assertIn(self.client.get(url).status_code, (401, 403))
 
         self.client.force_authenticate(self.student)
@@ -265,7 +283,10 @@ class RejectedSubmissionTests(FormsPageTestCase):
     def test_found_report_without_email(self):
         self.submit(reportType='found', fullName='', email='', phone='', itemName='')
         rejected = RejectedSubmission.objects.get()
-        self.assertEqual((rejected.report_type, rejected.email), ('found', ''))
+        self.assertEqual(
+        (rejected.report_type, rejected.email),
+        ('found', self.student.email)
+    )
 
     def test_bad_photo_is_recorded_but_file_not_kept(self):
         fake = SimpleUploadedFile('cat.jpg', b'not a photo', content_type='image/jpeg')

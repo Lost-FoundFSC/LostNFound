@@ -151,5 +151,6 @@ def session_status(request):
             'campusSecurity'
             if is_campus_security(user)
             else 'student'
-        )
+        ),
+        'csrfToken': get_token(request)
     })

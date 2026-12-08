@@ -10,14 +10,11 @@ def is_campus_security(user):
 
 
 def is_report_owner(user, report):
-    """True if this report has the signed-in user's email on it (any case).
-
-    Works for lost and found reports: the person who lost the item and the
-    person who found it can each see the report they put their email on.
-    """
-    if not (user and user.is_authenticated and user.email and report.email):
+    """Check whether the report belongs to the signed-in account."""
+    if not (user and user.is_authenticated):
         return False
-    return user.email.strip().casefold() == report.email.strip().casefold()
+
+    return report.submitted_by_id == user.pk
 
 
 class IsCampusSecurity(BasePermission):

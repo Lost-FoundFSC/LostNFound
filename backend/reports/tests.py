@@ -172,6 +172,19 @@ class FormIdTests(TestCase):
 class SubmitReportTests(TempMediaMixin, APITestCase):
     url = reverse("report-submit")
 
+    def setUp(self):
+        super().setUp()
+
+        from django.contrib.auth import get_user_model
+
+        self.student = get_user_model().objects.create_user(
+            username="R99999999",
+            email="",
+            password="LocalTestOnly_482!",
+        )
+
+        self.client.force_authenticate(user=self.student)
+
     @override_settings(PUBLIC_DEMO_MODE=True)
     def test_public_demo_blocks_report_submissions(self):
         response = self.client.post(
@@ -350,6 +363,7 @@ class MapPinTests(TempMediaMixin, UsersMixin, APITestCase):
     def setUp(self):
         super().setUp()
         self.make_users()
+        self.client.force_authenticate(user=self.student)
 
     def test_map_pin_optional(self):
         response = self.submit()
@@ -403,6 +417,7 @@ class ImageUploadTests(TempMediaMixin, UsersMixin, APITestCase):
     def setUp(self):
         super().setUp()
         self.make_users()
+        self.client.force_authenticate(user=self.student)
 
     def test_found_report_with_photos(self):
         response = self.submit(
@@ -467,17 +482,19 @@ class ImageUploadTests(TempMediaMixin, UsersMixin, APITestCase):
     def test_photos_hidden_from_students_and_public(self):
         form_id = self.submit([make_photo()], reportType="found").data["formId"]
         url = reverse("report-image", args=[form_id, FoundReportImage.objects.get().id])
+
+        self.client.force_authenticate(user=None)
         self.assertIn(self.client.get(url).status_code, (401, 403))
-        self.client.force_authenticate(
-            self.other_student
-        )  # not the person who submitted it
+
+        self.client.force_authenticate(user=self.other_student)
         self.assertEqual(self.client.get(url).status_code, 403)
 
     def test_photo_must_belong_to_report(self):
         first = self.submit([make_photo()], reportType="found").data["formId"]
         self.submit([make_photo()], reportType="found")
         other_image = FoundReportImage.objects.exclude(report__form_id=first).get().id
-        self.client.force_authenticate(self.security)
+
+        self.client.force_authenticate(user=self.security)
         url = reverse("report-image", args=[first, other_image])
         self.assertEqual(self.client.get(url).status_code, 404)
 
@@ -490,6 +507,7 @@ class ProgressTests(TempMediaMixin, UsersMixin, APITestCase):
     def setUp(self):
         super().setUp()
         self.make_users()
+        self.client.force_authenticate(user=self.student)
         self.form_id = self.submit().data["formId"]
 
     def progress(self, form_id):
@@ -566,6 +584,7 @@ class PotentialMatchesTests(TempMediaMixin, UsersMixin, APITestCase):
     def setUp(self):
         super().setUp()
         self.make_users()
+        self.client.force_authenticate(user=self.student)
         self.lost_id = self.submit(
             itemName="Black AirPods case",
             incidentDate="2026-10-18",
@@ -672,11 +691,21 @@ class MyReportsTests(TempMediaMixin, UsersMixin, APITestCase):
     def setUp(self):
         super().setUp()
         self.make_users()
+
+        # Create three reports belonging to the first student.
+        self.client.force_authenticate(user=self.student)
         self.lost_id = self.submit().data["formId"]
         self.found_id = self.submit(reportType="found").data["formId"]
         self.returned_id = self.submit(itemName="Umbrella").data["formId"]
+
         self.set_status(self.returned_id, "returned")
-        self.submit(email="someoneelse@farmingdale.edu")
+
+        # Create one report belonging to a different student.
+        self.client.force_authenticate(user=self.other_student)
+        self.other_id = self.submit().data["formId"]
+
+        # Start each test signed out.
+        self.client.force_authenticate(user=None)
         self.url = reverse("my-reports")
 
     def test_requires_login(self):
@@ -717,11 +746,15 @@ class MyReportsTests(TempMediaMixin, UsersMixin, APITestCase):
         )
         self.assertEqual(unmatched_data["matchedFormId"], "")
 
-    def test_email_match_ignores_case(self):
-        self.student.email = "DoeJ@Farmingdale.edu"
+    def test_reports_belong_to_account_without_email(self):
+        self.student.email = ""
         self.student.save()
-        self.client.force_authenticate(self.student)
-        self.assertEqual(len(self.client.get(self.url).data), 3)
+
+        self.client.force_authenticate(user=self.student)
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 3)
 
     def test_does_not_show_other_students_reports(self):
         self.client.force_authenticate(self.other_student)
@@ -736,10 +769,12 @@ class SecurityAndArchiveTests(TempMediaMixin, UsersMixin, APITestCase):
     def setUp(self):
         super().setUp()
         self.make_users()
+        self.client.force_authenticate(user=self.student)
         self.form_id = self.submit([make_photo()]).data["formId"]
         self.detail_url = reverse("report-detail", args=[self.form_id])
 
     def test_anonymous_and_students_blocked(self):
+        self.client.force_authenticate(user=None)
         for url in (
             self.detail_url,
             reverse("lost-report-list"),
@@ -871,13 +906,20 @@ class MatchTests(TempMediaMixin, UsersMixin, APITestCase):
     def setUp(self):
         super().setUp()
         self.make_users()
-        self.lost_id = self.submit([make_photo()], itemName="Sony headphones").data[
-            "formId"
-        ]
-        self.found_id = self.submit(
-            [make_photo()], reportType="found", itemName="Sony headphones"
+
+        self.client.force_authenticate(user=self.student)
+
+        self.lost_id = self.submit(
+            [make_photo()], itemName="Sony headphones"
         ).data["formId"]
-        self.client.force_authenticate(self.security)
+
+        self.found_id = self.submit(
+            [make_photo()],
+            reportType="found",
+            itemName="Sony headphones"
+        ).data["formId"]
+
+        self.client.force_authenticate(user=self.security)
 
     def patch(self, form_id, **data):
         return self.client.patch(
@@ -957,6 +999,7 @@ class MatchTests(TempMediaMixin, UsersMixin, APITestCase):
         self.assertEqual(LostReport.objects.get().matched_form_id, "")
 
     def test_cannot_match_same_type(self):
+        self.client.force_authenticate(user=self.student)
         other_lost = self.submit(itemName="Umbrella").data["formId"]
         self.client.force_authenticate(self.security)
         response = self.patch(self.lost_id, matchedFormId=other_lost)
@@ -981,6 +1024,7 @@ class MatchTests(TempMediaMixin, UsersMixin, APITestCase):
 
     def test_cannot_steal_a_report_that_is_already_matched(self):
         self.patch(self.lost_id, matchedFormId=self.found_id)
+        self.client.force_authenticate(user=self.student)
         second_lost = self.submit(itemName="Headphones").data["formId"]
         self.client.force_authenticate(self.security)
         response = self.patch(second_lost, matchedFormId=self.found_id)
@@ -1019,6 +1063,8 @@ class MatchAdminTests(TempMediaMixin, UsersMixin, TestCase):
         from django.test import Client
 
         self.api = APITestCase.client_class()
+        self.student = get_user_model().objects.create_user("test_student")
+        self.api.force_authenticate(user=self.student)
         self.lost_id = self.api.post(
             reverse("report-submit"), payload(), format="json"
         ).data["formId"]
@@ -1102,6 +1148,11 @@ class MatchAdminTests(TempMediaMixin, UsersMixin, TestCase):
 
 
 class PublicReportSearchTests(APITestCase):
+    def setUp(self):
+        super().setUp()
+        self.student = get_user_model().objects.create_user("test_student")
+        self.client.force_authenticate(user=self.student)
+
     """Tests for the public Lost & Found search endpoint."""
 
     def test_search_returns_lost_and_found_reports_without_private_data(self):
@@ -1233,6 +1284,7 @@ class ItemClaimTests(APITestCase):
             email="doej@farmingdale.edu",
             password="TestPassword123!",
         )
+        self.client.force_authenticate(user=self.user)
 
         response = self.client.post(
             reverse("report-submit"),
@@ -1275,8 +1327,9 @@ class ItemClaimTests(APITestCase):
     def test_student_cannot_link_another_students_lost_report(self):
         self.client.force_authenticate(user=self.user)
 
-        self.lost.email = "anotherstudent@farmingdale.edu"
-        self.lost.save()
+        other_student = get_user_model().objects.create_user("another_student")
+        self.lost.submitted_by = other_student
+        self.lost.save(update_fields=["submitted_by"])
 
         response = self.client.post(
             self.claim_url,
@@ -1370,6 +1423,7 @@ class ItemClaimTests(APITestCase):
         self.assertEqual(response.data["lost_report_form_id"], self.lost.form_id)
 
     def test_unauthenticated_claim_rejected(self):
+        self.client.force_authenticate(user=None)
         response = self.client.post(self.claim_url, self.proof, format="json")
         self.assertIn(response.status_code, [401, 403])
         self.assertEqual(ItemClaim.objects.count(), 0)
