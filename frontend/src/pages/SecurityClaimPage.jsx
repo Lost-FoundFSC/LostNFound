@@ -1,13 +1,7 @@
 import { useState, useEffect } from 'react'
 import API_BASE_URL from '../config/api'
 import './SecurityDashboardPage.css'
-
-function getCsrfToken() {
-  return document.cookie
-    .split('; ')
-    .find(cookie => cookie.startsWith('csrftoken='))
-    ?.split('=')[1]
-}
+import { getCsrfToken } from '../utils/csrf'
 
 export default function SecurityClaimPage({
   claim,
@@ -111,7 +105,7 @@ export default function SecurityClaimPage({
     setMessage('')
 
     try {
-      const csrfToken = getCsrfToken()
+      const csrfToken = await getCsrfToken()
       const response = await fetch(
         `${API_BASE_URL}/api/reports/claims/${claimId}/`,
         {
@@ -157,7 +151,7 @@ export default function SecurityClaimPage({
     setMessage('')
 
     try {
-      const csrfToken = getCsrfToken()
+      const csrfToken = await getCsrfToken()
       const cleanFormId = details.report_form_id.replace('#', '')
       const response = await fetch(
         `${API_BASE_URL}/api/reports/${cleanFormId}/`,
