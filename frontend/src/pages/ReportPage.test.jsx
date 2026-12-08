@@ -234,7 +234,9 @@ describe('ReportPage', () => {
     await waitFor(() => expect(onSubmitted).toHaveBeenCalled());
     const images = fetchMock.mock.calls[0][1].body.getAll('images');
     expect(images.map(file => file.name)).toEqual(['front.jpg', 'back.jpg']);
-    expect(fetchMock.mock.calls[0][1].headers).toBeUndefined();
+    expect(fetchMock.mock.calls[0][1].headers).toEqual({
+  'X-CSRFToken': '',
+});
   });
 
   it('shows photo errors from the backend', async () => {
