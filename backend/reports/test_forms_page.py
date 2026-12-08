@@ -66,6 +66,22 @@ class ReportStorageTests(FormsPageTestCase):
         self.assertTrue(FoundReport.objects.filter(form_id=response.data['formId']).exists())
         self.assertFalse(LostReport.objects.exists())
 
+    def test_found_report_can_be_sent_while_signed_out(self):
+        self.client.force_authenticate(user=None)
+        response = self.submit(
+            [make_photo()], reportType='found', fullName='', email='', phone='',
+        )
+        self.assertEqual(response.status_code, 201, response.data)
+        report = FoundReport.objects.get(form_id=response.data['formId'])
+        self.assertIsNone(report.submitted_by)
+        self.assertEqual(report.images.count(), 1)
+
+    def test_lost_report_needs_sign_in(self):
+        self.client.force_authenticate(user=None)
+        response = self.submit(images=[])
+        self.assertEqual(response.status_code, 401)
+        self.assertFalse(LostReport.objects.exists())
+
     def test_date_and_time_are_required(self):
         for blank in ({'incidentDate': ''}, {'incidentTime': ''}):
             response = self.submit(images=[], **blank)

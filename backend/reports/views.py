@@ -69,9 +69,12 @@ def _reject(request, reason, errors):
 
 
 @api_view(["POST"])
-@permission_classes([permissions.IsAuthenticated])
+@permission_classes([permissions.AllowAny])
 def submit_report(request):
     """Single endpoint the report form posts to.
+
+    Found reports can be sent without signing in; lost reports need a
+    signed-in account so the student can follow them on their dashboard.
 
     Uses `reportType` ('lost' or 'found') to save into the matching table.
     Accepts JSON, or multipart/form-data with up to 5 photos under `images`.
@@ -107,6 +110,11 @@ def submit_report(request):
             RejectionReason.INVALID_TYPE,
             {"reportType": ["Must be 'lost' or 'found'."]},
         )
+    if report_type == "lost" and not request.user.is_authenticated:
+        return Response(
+            {"detail": "Please sign in to report a lost item."},
+            status=status.HTTP_401_UNAUTHORIZED,
+        )
 
     serializer = serializer_class(data=request.data)
     if not serializer.is_valid():
@@ -132,7 +140,9 @@ def submit_report(request):
 
     image_model = IMAGE_MODELS[report_type]
     with transaction.atomic():
-        report = serializer.save(submitted_by=request.user)
+        report = serializer.save(
+            submitted_by=request.user if request.user.is_authenticated else None
+        )
         for photo in cleaned:
             image_model.objects.create(report=report, image=photo)
 
