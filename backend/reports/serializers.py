@@ -373,11 +373,36 @@ class ItemClaimSerializer(serializers.ModelSerializer):
         ]
 
 
+def claim_report_lookup(claims):
+    """{form ID: report} for the found and lost reports these claims point to
+    (open or archived), loaded in a few queries."""
+    ids = set()
+    for claim in claims:
+        ids.add(claim.report_form_id)
+        if claim.lost_report_form_id:
+            ids.add(claim.lost_report_form_id)
+    found = {}
+    for model in (FoundReport, LostReport, ArchivedReport):
+        for report in model.objects.filter(form_id__in=ids):
+            found[report.form_id] = report
+    return found
+
+
 class SecurityClaimSerializer(serializers.ModelSerializer):
+    """A claim as Campus Security sees it, with the claimed item's details
+    (name, category, location, semester, status) for searching and filtering."""
+
     claimant_username = serializers.CharField(
         source='claimant.username',
         read_only=True,
     )
+    claimant_name = serializers.SerializerMethodField()
+    item_name = serializers.SerializerMethodField()
+    category = serializers.SerializerMethodField()
+    campus_location = serializers.SerializerMethodField()
+    report_status = serializers.SerializerMethodField()
+    lost_item_name = serializers.SerializerMethodField()
+    semester = serializers.SerializerMethodField()
 
     claimant_email = serializers.EmailField(
         source='claimant.email',
@@ -397,6 +422,13 @@ class SecurityClaimSerializer(serializers.ModelSerializer):
             'security_notes',
             'created_at',
             'updated_at',
+            'claimant_name',
+            'item_name',
+            'category',
+            'campus_location',
+            'report_status',
+            'lost_item_name',
+            'semester',
         ]
 
         read_only_fields = [
@@ -409,6 +441,43 @@ class SecurityClaimSerializer(serializers.ModelSerializer):
             'created_at',
             'updated_at',
         ]
+
+    def _report(self, form_id):
+        if not form_id:
+            return None
+        reports = self.context.get('reports')
+        if reports is None:
+            from .archive import find_report
+            return find_report(form_id)
+        return reports.get(form_id)
+
+    def get_claimant_name(self, claim):
+        return claim.claimant.get_full_name() or claim.claimant.username
+
+    def get_item_name(self, claim):
+        report = self._report(claim.report_form_id)
+        return report.item_name if report else ''
+
+    def get_category(self, claim):
+        report = self._report(claim.report_form_id)
+        return report.category if report else ''
+
+    def get_campus_location(self, claim):
+        report = self._report(claim.report_form_id)
+        return report.campus_location if report else ''
+
+    def get_report_status(self, claim):
+        report = self._report(claim.report_form_id)
+        return report.status if report else ''
+
+    def get_lost_item_name(self, claim):
+        report = self._report(claim.lost_report_form_id)
+        return report.item_name if report else ''
+
+    def get_semester(self, claim):
+        from .models import semester_for
+        from django.utils import timezone
+        return semester_for(timezone.localtime(claim.created_at))
 
     def validate_status(self, value):
         if value not in ['approved', 'rejected']:

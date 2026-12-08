@@ -203,4 +203,58 @@ def change_status(report, status):
         elif (was_returned and status in OPEN_STATUSES
               and isinstance(partner, ArchivedReport) and partner.status == ReportStatus.RETURNED):
             _apply_status(partner, status)
+
+    if status == ReportStatus.RETURNED:
+        found_id = report.form_id if report.form_id.startswith('F') else (
+            partner.form_id if partner is not None else None
+        )
+        if found_id:
+            close_pending_claims(found_id, 'Closed automatically: this item was returned to its owner.')
     return updated
+
+
+# ------------------------------------------------------------------ claims
+
+def close_pending_claims(found_form_id, note):
+    """Reject every claim on this found item that is still waiting, so the
+    Campus Security claim list doesn't keep claims for items already returned."""
+    from .models import ClaimStatus, ItemClaim
+
+    for claim in ItemClaim.objects.filter(report_form_id=found_form_id, status=ClaimStatus.PENDING):
+        claim.status = ClaimStatus.REJECTED
+        claim.security_notes = f'{claim.security_notes}\n{note}'.strip()
+        claim.save(update_fields=['status', 'security_notes', 'updated_at'])
+
+
+class ClaimError(ValueError):
+    """An approval that can't be carried out. The message is shown to Campus Security."""
+
+
+@transaction.atomic
+def approve_claim(claim):
+    """Approving a claim means the item was returned to the claimant.
+
+    Links the claim's lost report (if the student linked one) to the found
+    item, then marks the found item Returned. Both reports move to the
+    archive, and any other pending claims on the item are closed.
+    """
+    found = find_report(claim.report_form_id)
+    if found is None:
+        return None  # nothing to archive
+    if isinstance(found, ArchivedReport):
+        if found.status == ReportStatus.RETURNED:
+            return found  # already returned (for example approved before)
+        raise ClaimError(
+            f'{found.form_id} is {found.get_status_display().lower()}. Reopen it before approving a claim.'
+        )
+
+    if claim.lost_report_form_id:
+        lost = find_report(claim.lost_report_form_id)
+        if lost is not None and not isinstance(lost, ArchivedReport):
+            try:
+                match_reports(found, lost.form_id)
+            except MatchError as error:
+                raise ClaimError(f'Could not link the lost report: {error}') from error
+            found = find_report(found.form_id)
+
+    return change_status(found, ReportStatus.RETURNED)

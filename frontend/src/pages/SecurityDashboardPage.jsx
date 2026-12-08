@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react'
 import API_BASE_URL from '../config/api'
 import { getCsrfToken } from '../utils/csrf'
+import { CLAIM_STATUS_LABELS, claimFilterOptions, filterClaims } from '../utils/claimSearch'
 import './SecurityDashboardPage.css'
 
 const SECTIONS = [
@@ -20,6 +21,7 @@ export default function SecurityDashboardPage({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [semester, setSemester] = useState('')
+  const [claimFilters, setClaimFilters] = useState({ search: '', status: '', category: '', semester: '' })
 
   useEffect(() => {
     const controller = new AbortController()
@@ -94,6 +96,8 @@ export default function SecurityDashboardPage({
   }
 }
 
+  const shownRecords = section === 'claims' ? filterClaims(records, claimFilters) : records
+
   return (
     <section className="security-dashboard">
       <header className="security-header">
@@ -141,6 +145,41 @@ export default function SecurityDashboardPage({
   </div>
 )}
 
+        {section === 'claims' && !loading && !error && records.length > 0 && (
+          <div className="security-claim-filters">
+            <label className="security-claim-search">
+              <span>Search claims</span>
+              <input
+                type="search"
+                value={claimFilters.search}
+                placeholder="Item name, student, or report ID"
+                onChange={event => setClaimFilters(current => ({ ...current, search: event.target.value }))}
+              />
+            </label>
+            <label>
+              <span>Status</span>
+              <select value={claimFilters.status} onChange={event => setClaimFilters(current => ({ ...current, status: event.target.value }))}>
+                <option value="">All statuses</option>
+                {Object.entries(CLAIM_STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
+            <label>
+              <span>Category</span>
+              <select value={claimFilters.category} onChange={event => setClaimFilters(current => ({ ...current, category: event.target.value }))}>
+                <option value="">All categories</option>
+                {claimFilterOptions(records, 'category').map(value => <option key={value} value={value}>{value}</option>)}
+              </select>
+            </label>
+            <label>
+              <span>Semester</span>
+              <select value={claimFilters.semester} onChange={event => setClaimFilters(current => ({ ...current, semester: event.target.value }))}>
+                <option value="">All semesters</option>
+                {claimFilterOptions(records, 'semester').map(value => <option key={value} value={value}>{value}</option>)}
+              </select>
+            </label>
+          </div>
+        )}
+
         {loading && <p>Loading records...</p>}
 
         {error && (
@@ -153,19 +192,26 @@ export default function SecurityDashboardPage({
           <p>No records found.</p>
         )}
 
-        {!loading && !error && records.length > 0 && (
+        {section === 'claims' && !loading && !error && records.length > 0 && shownRecords.length === 0 && (
+          <p>No claims match your search.</p>
+        )}
+
+        {!loading && !error && shownRecords.length > 0 && (
           <div className="security-records">
-            {records.map(record => (
+            {shownRecords.map(record => (
               <article
                 className="security-record"
-                key={section === 'claims' ? record.id : record.formId}
+                key={record.id ?? record.formId}
               >
                 {section === 'claims' ? (
                   <>
-                    <h3>Claim #{record.id}</h3>
+                    <h3>{record.item_name || 'Unknown item'}</h3>
                     <p>Report: {record.report_form_id}</p>
-                    <p>Student: {record.claimant_username}</p>
-                    <p>Status: {record.status}</p>
+                    {record.category && <p>Category: {record.category}</p>}
+                    <p>Student: {record.claimant_name || record.claimant_username}</p>
+                    <p>Status: {CLAIM_STATUS_LABELS[record.status] || record.status}</p>
+                    {record.semester && <p>Semester: {record.semester}</p>}
+                    <p className="security-muted">Claim #{record.id}</p>
 
                     <button
                       type="button"

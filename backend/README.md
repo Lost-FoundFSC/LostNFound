@@ -270,6 +270,20 @@ other categories), with no names, emails, or phone numbers.
 
 The command skips items that already exist, so it is safe to run again.
 
+#### Confirmed match examples for the AI
+
+Run `python manage.py seed_match_examples` to add 5 confirmed lost/found
+pairs for every category (Electronics, Clothing, Accessories, Wallets & IDs,
+Books, Other): 30 pairs, 60 reports. Each pair is already linked and marked
+Returned, so it goes straight to the archive and never shows in search. The
+owner's lost report names the brand and model; the finder's found report only
+describes what the item looks like. The AI matcher sends Claude up to 5 of
+these from the same category as the lost report it is scoring.
+
+They use form IDs L#700000001 to L#700000030 (and the same F# numbers), have
+no real personal details, and are skipped if they already exist. On the live
+site (DEBUG=False) add `--allow-production`.
+
 #### Sample data for testing
 
 Run `python manage.py seed_sample_reports` after migrations to add eight
