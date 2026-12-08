@@ -150,10 +150,7 @@ export default function ItemDetailsPage({ report, session, onNavigate }) {
     try {
       const formId = report.formId.replace('#', '')
 
-      const csrfToken = document.cookie
-        .split('; ')
-        .find(cookie => cookie.startsWith('csrftoken='))
-        ?.split('=')[1]
+      const csrfToken = session?.csrfToken
 
       const response = await fetch(
         `${API_BASE_URL}/api/reports/${formId}/claim/`,
@@ -176,9 +173,7 @@ export default function ItemDetailsPage({ report, session, onNavigate }) {
       const data = await response.json()
 
       if (response.status === 401 || response.status === 403) {
-        setMessage(
-          'You must sign in before submitting a claim. If already signed in, your session may need to be refreshed.'
-        )
+        setMessage('Claim could not be submitted. Authentication or permission check failed.')
         return
       }
 
