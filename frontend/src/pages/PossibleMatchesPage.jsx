@@ -13,7 +13,7 @@ function normalizeFormId(formId) {
 }
 
 async function fetchMatchData(formId, signal) {
-  const response = await fetch(`${API_URL}${formId}/matches/`, { signal })
+  const response = await fetch(`${API_URL}${formId}/matches/`, { signal, credentials: 'include' })
   let data
   try {
     data = await response.json()

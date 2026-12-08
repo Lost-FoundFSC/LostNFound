@@ -263,3 +263,12 @@
 .claim-link-help li + li {
   margin-top: 4px;
 }
+
+.claim-message.is-success {
+  background: #e7f5ec;
+  border: 1px solid #b5dcc3;
+  color: #1d5a36;
+  border-radius: 8px;
+  padding: 12px 14px;
+  font-weight: 600;
+}

@@ -1284,14 +1284,15 @@ class ItemClaimTests(APITestCase):
             email="doej@farmingdale.edu",
             password="TestPassword123!",
         )
-        self.client.force_authenticate(user=self.user)
-
+        # The finder is someone else: students can't claim items they found.
+        self.client.force_authenticate(user=None)
         response = self.client.post(
             reverse("report-submit"),
             payload(reportType="found", itemName="Black Headphones"),
             format="json",
         )
 
+        self.client.force_authenticate(user=self.user)
         self.client.post(
             reverse("report-submit"),
             payload(reportType="lost", itemName="Blue Backpack"),

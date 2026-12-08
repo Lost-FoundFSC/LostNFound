@@ -310,9 +310,11 @@ export default function ItemDetailsPage({ report, session, onNavigate }) {
           <div className="item-claim-section">
             <h2>Is this your item?</h2>
 
-            <p>
-              Provide proof of ownership so Campus Security can verify your claim.
-            </p>
+            {!submitted && (
+              <p>
+                Provide proof of ownership so Campus Security can verify your claim.
+              </p>
+            )}
 
             {!showClaimForm && !submitted && (
               <button
@@ -412,7 +414,7 @@ export default function ItemDetailsPage({ report, session, onNavigate }) {
             )}
 
             {message && (
-              <p className="claim-message" role="status">
+              <p className={`claim-message${submitted ? ' is-success' : ''}`} role="status">
                 {message}
               </p>
             )}

@@ -175,15 +175,20 @@ class ReportProgress(APIView):
 
 
 class PotentialMatches(APIView):
-    """Return limited, ranked found-report details for one lost report."""
+    """Return limited, ranked found-report details for one lost report.
 
-    permission_classes = [permissions.AllowAny]
+    Only the student who submitted the lost report, or Campus Security, can see them.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "potential-matches"
 
     def get(self, request, form_id):
         lost_report = LostReport.objects.filter(form_id=form_id).first()
-        if lost_report is None:
+        if lost_report is None or not (
+            is_campus_security(request.user) or is_report_owner(request.user, lost_report)
+        ):
             raise Http404
 
         candidates = []
@@ -577,7 +582,7 @@ from rest_framework.response import Response
 from rest_framework import status
 from django.db import IntegrityError, transaction
 
-from .models import ItemClaim, FoundReport, ReportStatus, normalize_form_id
+from .models import ClaimStatus, ItemClaim, FoundReport, ReportStatus, normalize_form_id
 from .serializers import ItemClaimSerializer
 
 
@@ -600,7 +605,29 @@ def submit_item_claim(request, form_id):
             status=status.HTTP_404_NOT_FOUND,
         )
 
+    if report.submitted_by_id == request.user.pk:
+        return Response(
+            {"error": "You reported finding this item, so you can't claim it."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if is_campus_security(request.user):
+        return Response(
+            {"error": "Campus Security accounts can't claim items."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    existing = ItemClaim.objects.filter(
+        report_form_id=report.form_id, claimant=request.user
+    ).first()
+    if existing is not None and existing.status != ClaimStatus.REJECTED:
+        return Response(
+            {"error": "You have already submitted a claim for this item."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
     serializer = ItemClaimSerializer(
+        instance=existing,
         data=request.data,
         context={
             "request": request,
@@ -612,10 +639,21 @@ def submit_item_claim(request, form_id):
 
     try:
         with transaction.atomic():
-            serializer.save(
-                claimant=request.user,
-                report_form_id=report.form_id,
-            )
+            if existing is not None:
+                # A rejected claim can be tried again with new proof.
+                previous = existing.security_notes
+                serializer.save(
+                    status=ClaimStatus.PENDING,
+                    security_notes=(
+                        f"Earlier claim was rejected. Previous notes: {previous}"
+                        if previous else "Earlier claim was rejected."
+                    ),
+                )
+            else:
+                serializer.save(
+                    claimant=request.user,
+                    report_form_id=report.form_id,
+                )
     except IntegrityError:
         return Response(
             {"error": "You have already submitted a claim for this item."},
@@ -628,14 +666,18 @@ def submit_item_claim(request, form_id):
     )
 
 
-from .serializers import SecurityClaimSerializer
+from .serializers import SecurityClaimSerializer, claim_report_lookup
 from .permissions import IsCampusSecurity
+from .archive import ClaimError, approve_claim
 from django.shortcuts import get_object_or_404
 
 
 @api_view(["GET"])
 @permission_classes([IsCampusSecurity])
 def security_claim_list(request):
+    """All claims, newest first, with the claimed item's name, category and
+    semester so Campus Security can search and filter them.
+    Optional filter: ?status=pending|approved|rejected"""
     claims = ItemClaim.objects.select_related("claimant").order_by("-created_at")
 
     claim_status = request.query_params.get("status")
@@ -643,7 +685,10 @@ def security_claim_list(request):
     if claim_status:
         claims = claims.filter(status=claim_status)
 
-    serializer = SecurityClaimSerializer(claims, many=True)
+    claims = list(claims)
+    serializer = SecurityClaimSerializer(
+        claims, many=True, context={"reports": claim_report_lookup(claims)}
+    )
 
     return Response(serializer.data)
 
@@ -651,12 +696,19 @@ def security_claim_list(request):
 @api_view(["GET", "PATCH"])
 @permission_classes([IsCampusSecurity])
 def security_claim_detail(request, claim_id):
+    """GET a claim. PATCH {"status": "approved"|"rejected", "security_notes": "..."}.
+
+    Approving means the item was returned to the student: the found report
+    (and the student's linked lost report) are marked Returned and archived,
+    and other pending claims on the item are closed.
+    """
     claim = get_object_or_404(
         ItemClaim.objects.select_related("claimant"),
         pk=claim_id,
     )
 
     if request.method == "PATCH":
+        previous_status = claim.status
         serializer = SecurityClaimSerializer(
             claim,
             data=request.data,
@@ -664,10 +716,17 @@ def security_claim_detail(request, claim_id):
         )
 
         serializer.is_valid(raise_exception=True)
-        serializer.save()
+        try:
+            with transaction.atomic():
+                claim = serializer.save()
+                if claim.status == ClaimStatus.APPROVED and previous_status != ClaimStatus.APPROVED:
+                    approve_claim(claim)
+        except ClaimError as error:
+            return Response({"error": str(error)}, status=status.HTTP_400_BAD_REQUEST)
 
-        return Response(serializer.data)
-
-    serializer = SecurityClaimSerializer(claim)
+    claim.refresh_from_db()
+    serializer = SecurityClaimSerializer(
+        claim, context={"reports": claim_report_lookup([claim])}
+    )
 
     return Response(serializer.data)

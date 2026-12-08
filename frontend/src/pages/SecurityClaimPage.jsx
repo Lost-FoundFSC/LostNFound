@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import API_BASE_URL from '../config/api'
 import './SecurityDashboardPage.css'
+import { CLAIM_STATUS_LABELS } from '../utils/claimSearch'
 import { getCsrfToken } from '../utils/csrf'
 
 export default function SecurityClaimPage({
@@ -53,18 +54,22 @@ export default function SecurityClaimPage({
         setDetails(data)
         setNotes(data.security_notes || '')
 
-        // Fetch the original report (details + Security-only photos) and AI matches
+        // Fetch the original report (details + Security-only photos), and the
+        // ranked matches for the lost report the student linked (if any).
         const cleanFormId = (data.report_form_id || '').replace('#', '')
+        const cleanLostId = (data.lost_report_form_id || '').replace('#', '')
         if (cleanFormId) {
           const [reportRes, matchesRes] = await Promise.allSettled([
             fetch(`${API_BASE_URL}/api/reports/${cleanFormId}/`, {
               credentials: 'include',
               signal: controller.signal,
             }),
-            fetch(`${API_BASE_URL}/api/reports/${cleanFormId}/matches/`, {
-              credentials: 'include',
-              signal: controller.signal,
-            }),
+            cleanLostId
+              ? fetch(`${API_BASE_URL}/api/reports/${cleanLostId}/matches/`, {
+                credentials: 'include',
+                signal: controller.signal,
+              })
+              : Promise.reject(new Error('No linked lost report')),
           ])
 
           if (reportRes.status === 'fulfilled' && reportRes.value.ok) {
@@ -96,7 +101,10 @@ export default function SecurityClaimPage({
   }, [claimId])
 
   async function updateClaim(status) {
-    if (!window.confirm(`Are you sure you want to ${status === 'approved' ? 'approve' : 'reject'} this claim?`)) {
+    const question = status === 'approved'
+      ? 'Approve this claim? The item will be marked Returned and its reports moved to Archived Reports.'
+      : 'Deny this claim?'
+    if (!window.confirm(question)) {
       return
     }
 
@@ -125,14 +133,21 @@ export default function SecurityClaimPage({
       if (response.status === 401 || response.status === 403) {
         throw new Error('Access denied. Check your security login session.')
       }
+      const data = await response.json().catch(() => ({}))
       if (!response.ok) {
-        throw new Error('Unable to update claim.')
+        throw new Error(data.error || 'Unable to update claim.')
       }
 
-      const data = await response.json()
       setDetails(data)
       setNotes(data.security_notes || '')
-      setMessage(`Claim successfully ${status}.`)
+      if (status === 'approved') {
+        setMessage('Claim approved. The item was marked Returned, and its reports moved to Archived Reports. Other pending claims on this item were closed.')
+        const cleanFormId = (data.report_form_id || '').replace('#', '')
+        const reportResponse = await fetch(`${API_BASE_URL}/api/reports/${cleanFormId}/`, { credentials: 'include' })
+        if (reportResponse.ok) setReportDetails(await reportResponse.json())
+      } else {
+        setMessage('Claim denied. The student can send a new claim with more proof.')
+      }
     } catch (err) {
       setError(err.message)
     } finally {
@@ -201,15 +216,18 @@ export default function SecurityClaimPage({
 
       {details && !loading && (
         <div className="security-content">
-          <h2>Claim #{details.id}</h2>
+          <h2>{details.item_name || 'Claim'} <span className="security-claim-id">Claim #{details.id}</span></h2>
 
           <div className="security-records">
             <article className="security-record">
               <h3>Claim Information</h3>
+              <p><strong>Item:</strong> {details.item_name || 'Unknown item'}</p>
               <p>Report ID: {details.report_form_id}</p>
               <p>
                 <strong>Linked Lost Report:</strong>{' '}
-                {details.lost_report_form_id || 'None selected'}
+                {details.lost_report_form_id
+                  ? `${details.lost_report_form_id}${details.lost_item_name ? ` — ${details.lost_item_name}` : ''}`
+                  : 'None selected'}
               </p>
 
               {details.lost_report_form_id && (
@@ -222,9 +240,9 @@ export default function SecurityClaimPage({
                   Open Linked Lost Report
                 </button>
               )}
-              <p>Student: {details.claimant_username}</p>
+              <p>Student: {details.claimant_name || details.claimant_username}</p>
               <p>Email: {details.claimant_email}</p>
-              <p>Status: {details.status}</p>
+              <p>Claim status: {CLAIM_STATUS_LABELS[details.status] || details.status}</p>
               <p>Submitted: {new Date(details.created_at).toLocaleString()}</p>
 
               <button
@@ -268,19 +286,30 @@ export default function SecurityClaimPage({
             )}
 
             <article className="security-record">
-              <h3>AI Matching Recommendations</h3>
-              {aiMatches.length === 0 ? (
-                <p>No AI match recommendations available for this report.</p>
+              <h3>Match Recommendations</h3>
+              {!details.lost_report_form_id ? (
+                <p>The student didn't link a lost report, so there are no match scores. Compare their proof with the report details.</p>
+              ) : aiMatches.length === 0 ? (
+                <p>No found items scored as a match for the linked lost report.</p>
               ) : (
-                aiMatches.slice(0, 3).map((match, idx) => (
-                  <div key={match.formId || match.form_id || idx} style={{ marginBottom: '0.75rem' }}>
-                    <p>
-                      <strong>{match.formId || match.form_id || `Match #${idx + 1}`}</strong>
-                      {match.score != null ? ` — Score: ${match.score}%` : ''}
-                    </p>
-                    {match.explanation && <p>{match.explanation}</p>}
-                  </div>
-                ))
+                <>
+                  <p className="security-muted">Found items that best match the student's lost report {details.lost_report_form_id}:</p>
+                  {aiMatches.slice(0, 3).map((match, idx) => {
+                    const id = match.formId || match.form_id
+                    const score = match.matchScore ?? match.score
+                    return (
+                      <div key={id || idx} className={`security-match${id === details.report_form_id ? ' is-claimed' : ''}`}>
+                        <p>
+                          <strong>{match.itemName || id || `Match #${idx + 1}`}</strong>
+                          {score != null ? ` — Score: ${score}%` : ''}
+                        </p>
+                        <p className="security-muted">
+                          {id}{id === details.report_form_id ? ' · the item being claimed' : ''}
+                        </p>
+                      </div>
+                    )
+                  })}
+                </>
               )}
             </article>
           </div>
@@ -307,7 +336,7 @@ export default function SecurityClaimPage({
                 disabled={saving || !notes.trim()}
                 onClick={() => updateClaim('approved')}
               >
-                Approve Claim
+                Approve Claim (Item Returned)
               </button>
 
               <button

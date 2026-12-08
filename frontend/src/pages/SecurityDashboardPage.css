@@ -194,3 +194,62 @@
     background: #dcfce7;
     border-radius: 6px;
 }
+
+.security-claim-filters {
+    display: grid;
+    grid-template-columns: minmax(220px, 2fr) repeat(3, minmax(150px, 1fr));
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
+.security-claim-filters label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #334155;
+}
+
+.security-claim-filters input,
+.security-claim-filters select {
+    font: inherit;
+    font-weight: 400;
+    padding: 10px 12px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    background: #ffffff;
+}
+
+.security-muted {
+    color: #64748b;
+    font-size: 13px;
+}
+
+.security-claim-id {
+    font-size: 15px;
+    font-weight: 500;
+    color: #64748b;
+    margin-left: 6px;
+}
+
+.security-match {
+    padding: 8px 10px;
+    border-radius: 8px;
+    margin-bottom: 8px;
+}
+
+.security-match p {
+    margin: 0;
+}
+
+.security-match.is-claimed {
+    background: #ecfdf5;
+    border: 1px solid #a7f3d0;
+}
+
+@media (max-width: 760px) {
+    .security-claim-filters {
+        grid-template-columns: 1fr;
+    }
+}
