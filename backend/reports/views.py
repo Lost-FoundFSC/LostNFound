@@ -13,31 +13,54 @@ from django.conf import settings
 from django.middleware.csrf import get_token
 
 from .archive import (
-    CancelError, MatchError, can_student_cancel, cancel_own_report,
-    change_status, find_report, match_reports, reports_for_email,
+    CancelError,
+    MatchError,
+    can_student_cancel,
+    cancel_own_report,
+    change_status,
+    find_report,
+    match_reports,
+    reports_for_email,
     unmatch_report,
 )
 from .images import MAX_IMAGES_PER_REPORT, ImageUploadError, clean_image
 from .rejections import record_rejection
 from .locations import CAMPUS_BOUNDS, CAMPUS_BUILDINGS, CAMPUS_OTHER_LOCATIONS
 from .models import (
-    CANCEL_REASONS_BY_TYPE, OPEN_STATUSES, ArchivedReport, FoundReport,
-    FoundReportImage, LostReport, LostReportImage, RejectionReason, ReportType,
+    CANCEL_REASONS_BY_TYPE,
+    OPEN_STATUSES,
+    ArchivedReport,
+    FoundReport,
+    FoundReportImage,
+    LostReport,
+    LostReportImage,
+    RejectionReason,
+    ReportType,
     semester_for,
 )
 from .matching import calculate_match_score
 from .permissions import IsCampusSecurity, is_campus_security, is_report_owner
 from .serializers import (
-    ArchivedReportSerializer, FoundReportSerializer, LostReportSerializer,
-    CancelReportSerializer, OwnReportSerializer, PotentialMatchSerializer,
-    ProgressSerializer, StatusUpdateSerializer, full_report_data,
+    ArchivedReportSerializer,
+    FoundReportSerializer,
+    LostReportSerializer,
+    CancelReportSerializer,
+    OwnReportSerializer,
+    PotentialMatchSerializer,
+    ProgressSerializer,
+    StatusUpdateSerializer,
+    full_report_data,
 )
 
-SERIALIZERS = {ReportType.LOST: LostReportSerializer, ReportType.FOUND: FoundReportSerializer}
+SERIALIZERS = {
+    ReportType.LOST: LostReportSerializer,
+    ReportType.FOUND: FoundReportSerializer,
+}
 IMAGE_MODELS = {ReportType.LOST: LostReportImage, ReportType.FOUND: FoundReportImage}
 
 
 # ---------------------------------------------------------------- students
+
 
 def _reject(request, reason, errors):
     """Refuse a submission (400) and keep a copy for Campus Security."""
@@ -45,8 +68,8 @@ def _reject(request, reason, errors):
     return Response(errors, status=status.HTTP_400_BAD_REQUEST)
 
 
-@api_view(['POST'])
-@permission_classes([permissions.AllowAny])
+@api_view(["POST"])
+@permission_classes([permissions.IsAuthenticated])
 def submit_report(request):
     """Single endpoint the report form posts to.
 
@@ -57,7 +80,7 @@ def submit_report(request):
     fields, email, fields as filled in) is kept for Campus Security; see
     rejections.py.
     """
-        # Public demo is read-only until account security is complete.
+    # Public demo is read-only until account security is complete.
     if settings.PUBLIC_DEMO_MODE and not settings.DEMO_ALLOW_SUBMISSIONS:
         return Response(
             {
@@ -71,12 +94,19 @@ def submit_report(request):
     try:
         data = request.data
     except ParseError as error:  # broken JSON or form data
-        return _reject(request, RejectionReason.UNREADABLE, {'detail': str(error.detail)})
-    report_type = data.get('reportType') if hasattr(data, 'get') else None
-    serializer_class = SERIALIZERS.get(report_type) if isinstance(report_type, str) else None
+        return _reject(
+            request, RejectionReason.UNREADABLE, {"detail": str(error.detail)}
+        )
+    report_type = data.get("reportType") if hasattr(data, "get") else None
+    serializer_class = (
+        SERIALIZERS.get(report_type) if isinstance(report_type, str) else None
+    )
     if serializer_class is None:
-        return _reject(request, RejectionReason.INVALID_TYPE,
-                       {'reportType': ["Must be 'lost' or 'found'."]})
+        return _reject(
+            request,
+            RejectionReason.INVALID_TYPE,
+            {"reportType": ["Must be 'lost' or 'found'."]},
+        )
 
     serializer = serializer_class(data=request.data)
     if not serializer.is_valid():
@@ -84,10 +114,13 @@ def submit_report(request):
 
     # Check every photo before saving anything, so a bad photo
     # never leaves behind a half-saved report.
-    uploads = request.FILES.getlist('images')
+    uploads = request.FILES.getlist("images")
     if len(uploads) > MAX_IMAGES_PER_REPORT:
-        return _reject(request, RejectionReason.INVALID_PHOTOS,
-                       {'images': [f'You can upload up to {MAX_IMAGES_PER_REPORT} photos.']})
+        return _reject(
+            request,
+            RejectionReason.INVALID_PHOTOS,
+            {"images": [f"You can upload up to {MAX_IMAGES_PER_REPORT} photos."]},
+        )
     cleaned, errors = [], []
     for upload in uploads:
         try:
@@ -95,19 +128,23 @@ def submit_report(request):
         except ImageUploadError as error:
             errors.append(str(error))
     if errors:
-        return _reject(request, RejectionReason.INVALID_PHOTOS, {'images': errors})
+        return _reject(request, RejectionReason.INVALID_PHOTOS, {"images": errors})
 
     image_model = IMAGE_MODELS[report_type]
     with transaction.atomic():
-        report = serializer.save()
+        report = serializer.save(submitted_by=request.user)
         for photo in cleaned:
             image_model.objects.create(report=report, image=photo)
 
-    return Response(
-        {'formId': report.form_id, 'reportType': report_type,
-         'status': report.status, 'imageCount': len(cleaned)},
-        status=status.HTTP_201_CREATED,
-    )
+        return Response(
+            {
+                "formId": report.form_id,
+                "reportType": report_type,
+                "status": report.status,
+                "imageCount": len(cleaned),
+            },
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class ReportProgress(APIView):
@@ -118,7 +155,7 @@ class ReportProgress(APIView):
 
     permission_classes = [permissions.AllowAny]
     throttle_classes = [ScopedRateThrottle]
-    throttle_scope = 'report-progress'
+    throttle_scope = "report-progress"
 
     def get(self, request, form_id):
         report = find_report(form_id)
@@ -132,7 +169,7 @@ class PotentialMatches(APIView):
 
     permission_classes = [permissions.AllowAny]
     throttle_classes = [ScopedRateThrottle]
-    throttle_scope = 'potential-matches'
+    throttle_scope = "potential-matches"
 
     def get(self, request, form_id):
         lost_report = LostReport.objects.filter(form_id=form_id).first()
@@ -140,35 +177,47 @@ class PotentialMatches(APIView):
             raise Http404
 
         candidates = []
-        found_reports = FoundReport.objects.filter(matched_form_id='').order_by('-created_at')
+        found_reports = FoundReport.objects.filter(matched_form_id="").order_by(
+            "-created_at"
+        )
         for found_report in found_reports:
             found_report.match_score = calculate_match_score(lost_report, found_report)
             if found_report.match_score > 0:
                 candidates.append(found_report)
         candidates.sort(key=lambda report: report.match_score, reverse=True)
 
-        return Response({
-            'lostReport': {
-                'formId': lost_report.form_id,
-                'itemName': lost_report.item_name,
-                'category': lost_report.category,
-            },
-            'matches': PotentialMatchSerializer(candidates, many=True).data,
-        })
+        return Response(
+            {
+                "lostReport": {
+                    "formId": lost_report.form_id,
+                    "itemName": lost_report.item_name,
+                    "category": lost_report.category,
+                },
+                "matches": PotentialMatchSerializer(candidates, many=True).data,
+            }
+        )
 
 
 @api_view(['GET'])
 @permission_classes([permissions.IsAuthenticated])
 def my_reports(request):
-    """Student dashboard: every report (lost or found) with the signed-in
-    user's email on it, with that report's photos."""
-    if not request.user.email:
-        return Response([])
-    reports = reports_for_email(request.user.email)
-    return Response(OwnReportSerializer(reports, many=True, context={'request': request}).data)
+    """Return lost, found, and archived reports owned by the signed-in user."""
+    reports = list(LostReport.objects.filter(submitted_by=request.user))
+    reports += list(FoundReport.objects.filter(submitted_by=request.user))
+    reports += list(ArchivedReport.objects.filter(submitted_by=request.user))
+
+    reports.sort(key=lambda report: report.created_at, reverse=True)
+
+    return Response(
+        OwnReportSerializer(
+            reports,
+            many=True,
+            context={'request': request},
+        ).data
+    )
 
 
-@api_view(['GET'])
+@api_view(["GET"])
 @permission_classes([permissions.IsAuthenticated])
 def my_report_detail(request, form_id):
     """The full report form for one of the signed-in user's own reports
@@ -176,27 +225,31 @@ def my_report_detail(request, form_id):
     Other people's reports answer 404 so form IDs cannot be probed."""
     report = _own_report(request, form_id)
     data = full_report_data(report, request)
-    data['canCancel'] = can_student_cancel(report)
-    data['cancelReasons'] = _cancel_reasons(report)
+    data["canCancel"] = can_student_cancel(report)
+    data["cancelReasons"] = _cancel_reasons(report)
     return Response(data)
 
 
 def _own_report(request, form_id):
-    """The signed-in user's own report (lost or found, matched by email).
-    Other people's reports answer 404 so form IDs cannot be probed."""
+    """Return only reports belonging to the authenticated account."""
     report = find_report(form_id)
-    if report is None or not is_report_owner(request.user, report):
+
+    if report is None or report.submitted_by_id != request.user.pk:
         raise Http404
+
     return report
 
 
 def _cancel_reasons(report):
     if not can_student_cancel(report):
         return []
-    return [{'value': r.value, 'label': r.label} for r in CANCEL_REASONS_BY_TYPE[report.report_type]]
+    return [
+        {"value": r.value, "label": r.label}
+        for r in CANCEL_REASONS_BY_TYPE[report.report_type]
+    ]
 
 
-@api_view(['GET'])
+@api_view(["GET"])
 @permission_classes([permissions.IsAuthenticated])
 def my_account(request):
     """Who is signed in, for the dashboard header.
@@ -206,12 +259,14 @@ def my_account(request):
     can send POST requests (like cancelling a report) from another origin.
     """
     user = request.user
-    return Response({
-        'name': user.get_full_name() or user.get_username(),
-        'email': user.email,
-        'isCampusSecurity': is_campus_security(user),
-        'csrfToken': get_token(request),
-    })
+    return Response(
+        {
+            "name": user.get_full_name() or user.get_username(),
+            "email": user.email,
+            "isCampusSecurity": is_campus_security(user),
+            "csrfToken": get_token(request),
+        }
+    )
 
 
 class MyReportMatches(APIView):
@@ -224,7 +279,7 @@ class MyReportMatches(APIView):
 
     permission_classes = [permissions.IsAuthenticated]
     throttle_classes = [ScopedRateThrottle]
-    throttle_scope = 'my-report-matches'
+    throttle_scope = "my-report-matches"
 
     def get(self, request, form_id):
         # Imported here so the reports app does not depend on matching at import time.
@@ -233,52 +288,72 @@ class MyReportMatches(APIView):
 
         report = _own_report(request, form_id)
         base = {
-            'formId': report.form_id,
-            'confirmedMatchFormId': report.matched_form_id or None,
-            'source': 'none',
-            'aiModel': None,
-            'promptVersion': None,
-            'matches': [],
+            "formId": report.form_id,
+            "confirmedMatchFormId": report.matched_form_id or None,
+            "source": "none",
+            "aiModel": None,
+            "promptVersion": None,
+            "matches": [],
         }
         if isinstance(report, ArchivedReport):
-            return Response({**base, 'available': False,
-                             'message': 'This report is closed, so it is no longer being matched.'})
+            return Response(
+                {
+                    **base,
+                    "available": False,
+                    "message": "This report is closed, so it is no longer being matched.",
+                }
+            )
         if report.report_type != ReportType.LOST:
-            return Response({**base, 'available': False,
-                             'message': 'Found items are matched to their owners by Campus Security.'})
+            return Response(
+                {
+                    **base,
+                    "available": False,
+                    "message": "Found items are matched to their owners by Campus Security.",
+                }
+            )
 
         result = match_lost_report(report)
         found_by_id = {
             found.form_id: found
-            for found in FoundReport.objects.filter(form_id__in=[m['form_id'] for m in result['matches']])
+            for found in FoundReport.objects.filter(
+                form_id__in=[m["form_id"] for m in result["matches"]]
+            )
         }
         matches = []
-        for match in result['matches']:
-            found = found_by_id.get(match['form_id'])
+        for match in result["matches"]:
+            found = found_by_id.get(match["form_id"])
             # Skip found items Campus Security already matched to someone else.
-            if found is None or (found.matched_form_id and found.matched_form_id != report.form_id):
+            if found is None or (
+                found.matched_form_id and found.matched_form_id != report.form_id
+            ):
                 continue
-            matches.append({
-                'formId': found.form_id,
-                'itemName': found.item_name,
-                'category': found.category,
-                'campusLocation': found.campus_location,
-                'incidentDate': found.incident_date.isoformat() if found.incident_date else None,
-                'score': match['score'],
-                'reason': match.get('reason', ''),
-            })
-        return Response({
-            **base,
-            'available': True,
-            'message': '',
-            'source': result['source'],
-            'aiModel': MODEL if result['source'] == 'claude' else None,
-            'promptVersion': result.get('prompt_version'),
-            'matches': matches,
-        })
+            matches.append(
+                {
+                    "formId": found.form_id,
+                    "itemName": found.item_name,
+                    "category": found.category,
+                    "campusLocation": found.campus_location,
+                    "incidentDate": (
+                        found.incident_date.isoformat() if found.incident_date else None
+                    ),
+                    "score": match["score"],
+                    "reason": match.get("reason", ""),
+                }
+            )
+        return Response(
+            {
+                **base,
+                "available": True,
+                "message": "",
+                "source": result["source"],
+                "aiModel": MODEL if result["source"] == "claude" else None,
+                "promptVersion": result.get("prompt_version"),
+                "matches": matches,
+            }
+        )
 
 
-@api_view(['POST'])
+@api_view(["POST"])
 @permission_classes([permissions.IsAuthenticated])
 def cancel_my_report(request, form_id):
     """Cancel one of the signed-in student's own reports, with a reason.
@@ -290,20 +365,23 @@ def cancel_my_report(request, form_id):
     serializer = CancelReportSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     try:
-        archived = cancel_own_report(report, serializer.validated_data['reason'],
-                                     serializer.validated_data.get('note', ''))
+        archived = cancel_own_report(
+            report,
+            serializer.validated_data["reason"],
+            serializer.validated_data.get("note", ""),
+        )
     except CancelError as error:
-        return Response({'detail': str(error)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
     data = full_report_data(find_report(archived.form_id), request)
-    data['canCancel'] = False
-    data['cancelReasons'] = []
+    data["canCancel"] = False
+    data["cancelReasons"] = []
     return Response(data)
 
 
 # --------------------------------------------------------- Campus Security
 
 
-@api_view(['GET'])
+@api_view(["GET"])
 @permission_classes([permissions.AllowAny])
 def public_report_search(request):
     """Return public reports, limiting dated lost reports to the current semester."""
@@ -317,41 +395,45 @@ def public_report_search(request):
         semester_start = today.replace(month=9, day=1)
 
     for report_type, model in (
-        ('lost', LostReport),
-        ('found', FoundReport),
+        ("lost", LostReport),
+        ("found", FoundReport),
     ):
         reports = model.objects.filter(status__in=OPEN_STATUSES)
-        if report_type == 'lost':
+        if report_type == "lost":
             reports = reports.filter(
-                Q(incident_date__gte=semester_start)
-                | Q(incident_date__isnull=True)
+                Q(incident_date__gte=semester_start) | Q(incident_date__isnull=True)
             )
-        reports = reports.order_by('-created_at')[:50]
+        reports = reports.order_by("-created_at")[:50]
 
         for report in reports:
-            results.append({
-                'formId': report.form_id,
-                'reportType': report_type,
-                'status': report.status,
-                'itemName': report.item_name,
-                'category': report.category,
-                'campusLocation': report.campus_location,
-                'incidentDate': report.incident_date.isoformat() if report.incident_date else None,
-            })
+            results.append(
+                {
+                    "formId": report.form_id,
+                    "reportType": report_type,
+                    "status": report.status,
+                    "itemName": report.item_name,
+                    "category": report.category,
+                    "campusLocation": report.campus_location,
+                    "incidentDate": (
+                        report.incident_date.isoformat()
+                        if report.incident_date
+                        else None
+                    ),
+                }
+            )
 
     # Newest first; reports without a date go last.
-    results.sort(
-        key=lambda item: item['incidentDate'] or '',
-        reverse=True
-    )
+    results.sort(key=lambda item: item["incidentDate"] or "", reverse=True)
 
-    return Response({'results': results, 'semester': semester_for(today)})
+    return Response({"results": results, "semester": semester_for(today)})
 
 
 def _status_filter(request):
-    wanted = request.query_params.get('status')
+    wanted = request.query_params.get("status")
     if wanted and wanted not in OPEN_STATUSES:
-        raise ValidationError({'status': [f'Must be one of: {", ".join(OPEN_STATUSES)}.']})
+        raise ValidationError(
+            {"status": [f'Must be one of: {", ".join(OPEN_STATUSES)}.']}
+        )
     return wanted
 
 
@@ -361,7 +443,7 @@ class OpenReportList(generics.ListAPIView):
     permission_classes = [IsCampusSecurity]
 
     def get_queryset(self):
-        queryset = self.model.objects.prefetch_related('images')
+        queryset = self.model.objects.prefetch_related("images")
         wanted = _status_filter(self.request)
         return queryset.filter(status=wanted) if wanted else queryset
 
@@ -383,11 +465,11 @@ class ArchivedReportList(generics.ListAPIView):
     serializer_class = ArchivedReportSerializer
 
     def get_queryset(self):
-        queryset = ArchivedReport.objects.prefetch_related('images')
-        report_type = self.request.query_params.get('type')
+        queryset = ArchivedReport.objects.prefetch_related("images")
+        report_type = self.request.query_params.get("type")
         if report_type:
             queryset = queryset.filter(report_type=report_type)
-        semester = self.request.query_params.get('semester')
+        semester = self.request.query_params.get("semester")
         if semester:
             queryset = queryset.filter(archive_semester=semester)
         return queryset
@@ -423,23 +505,26 @@ class ReportDetail(APIView):
         data = serializer.validated_data
 
         with transaction.atomic():
-            if 'matchedFormId' in data:
+            if "matchedFormId" in data:
                 try:
-                    if data['matchedFormId'].strip():
-                        match_reports(report, data['matchedFormId'])
+                    if data["matchedFormId"].strip():
+                        match_reports(report, data["matchedFormId"])
                     else:
                         unmatch_report(report)
                 except MatchError as error:
-                    return Response({'matchedFormId': [str(error)]}, status=status.HTTP_400_BAD_REQUEST)
+                    return Response(
+                        {"matchedFormId": [str(error)]},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
                 report = find_report(report.form_id)
-            if 'status' in data:
-                report = change_status(report, data['status'])
+            if "status" in data:
+                report = change_status(report, data["status"])
 
         report = find_report(report.form_id)  # reload with photos
         return Response(full_report_data(report, request))
 
 
-@api_view(['GET'])
+@api_view(["GET"])
 @permission_classes([permissions.IsAuthenticated])
 def report_image(request, form_id, image_id):
     """Return one photo attached to a report.
@@ -451,25 +536,30 @@ def report_image(request, form_id, image_id):
     if report is None:
         raise Http404
     if not (is_campus_security(request.user) or is_report_owner(request.user, report)):
-        raise PermissionDenied('Only Campus Security or the person whose email is on this report can view its photos.')
+        raise PermissionDenied(
+            "Only Campus Security or the person whose email is on this report can view its photos."
+        )
     image = report.images.filter(pk=image_id).first()
     if image is None:
         raise Http404
-    response = FileResponse(image.image.open('rb'))
+    response = FileResponse(image.image.open("rb"))
     # Photos are private: browsers and proxies must not keep a copy.
-    response['Cache-Control'] = 'private, no-store'
+    response["Cache-Control"] = "private, no-store"
     return response
 
 
-@api_view(['GET'])
+@api_view(["GET"])
 @permission_classes([permissions.AllowAny])
 def campus_locations(request):
     """Locations the report form accepts, and the area a map pin must be in."""
-    return Response({
-        'buildings': CAMPUS_BUILDINGS,
-        'other': CAMPUS_OTHER_LOCATIONS,
-        'mapBounds': {side: float(value) for side, value in CAMPUS_BOUNDS.items()},
-    })
+    return Response(
+        {
+            "buildings": CAMPUS_BUILDINGS,
+            "other": CAMPUS_OTHER_LOCATIONS,
+            "mapBounds": {side: float(value) for side, value in CAMPUS_BOUNDS.items()},
+        }
+    )
+
 
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
@@ -481,7 +571,7 @@ from .models import ItemClaim, FoundReport, ReportStatus, normalize_form_id
 from .serializers import ItemClaimSerializer
 
 
-@api_view(['POST'])
+@api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def submit_item_claim(request, form_id):
     form_id = normalize_form_id(form_id)
@@ -496,18 +586,18 @@ def submit_item_claim(request, form_id):
 
     if report is None:
         return Response(
-            {'error': 'This item is not available for claiming.'},
+            {"error": "This item is not available for claiming."},
             status=status.HTTP_404_NOT_FOUND,
         )
 
     serializer = ItemClaimSerializer(
-    data=request.data,
-    context={
-        'request': request,
-        'found_report': report,
-    },
-)
-    
+        data=request.data,
+        context={
+            "request": request,
+            "found_report": report,
+        },
+    )
+
     serializer.is_valid(raise_exception=True)
 
     try:
@@ -518,7 +608,7 @@ def submit_item_claim(request, form_id):
             )
     except IntegrityError:
         return Response(
-            {'error': 'You have already submitted a claim for this item.'},
+            {"error": "You have already submitted a claim for this item."},
             status=status.HTTP_400_BAD_REQUEST,
         )
 
@@ -527,19 +617,18 @@ def submit_item_claim(request, form_id):
         status=status.HTTP_201_CREATED,
     )
 
+
 from .serializers import SecurityClaimSerializer
 from .permissions import IsCampusSecurity
 from django.shortcuts import get_object_or_404
 
 
-@api_view(['GET'])
+@api_view(["GET"])
 @permission_classes([IsCampusSecurity])
 def security_claim_list(request):
-    claims = ItemClaim.objects.select_related(
-        'claimant'
-    ).order_by('-created_at')
+    claims = ItemClaim.objects.select_related("claimant").order_by("-created_at")
 
-    claim_status = request.query_params.get('status')
+    claim_status = request.query_params.get("status")
 
     if claim_status:
         claims = claims.filter(status=claim_status)
@@ -549,15 +638,15 @@ def security_claim_list(request):
     return Response(serializer.data)
 
 
-@api_view(['GET', 'PATCH'])
+@api_view(["GET", "PATCH"])
 @permission_classes([IsCampusSecurity])
 def security_claim_detail(request, claim_id):
     claim = get_object_or_404(
-        ItemClaim.objects.select_related('claimant'),
+        ItemClaim.objects.select_related("claimant"),
         pk=claim_id,
     )
 
-    if request.method == 'PATCH':
+    if request.method == "PATCH":
         serializer = SecurityClaimSerializer(
             claim,
             data=request.data,
