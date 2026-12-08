@@ -198,6 +198,9 @@ export default function ReportPage({ onNavigate, onSubmitted, viewReport, sessio
         setServerErrors(fieldErrors)
         setFormMessage(otherMessages[0] || 'Please fix the highlighted fields below.')
         focusFirstError(fieldErrors)
+      } else if (response.status === 401 || response.status === 403) {
+        const body = await response.json().catch(() => ({}))
+        setFormMessage(body.detail || 'Please sign in to submit this report.')
       } else {
         setFormMessage('Something went wrong on the server. Please try again in a moment.')
       }
